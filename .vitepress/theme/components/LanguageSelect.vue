@@ -37,9 +37,12 @@ const markKeyboard = () => {
   usedPointer.value = false;
 };
 const restoreFocus = (event: Event) => {
-  if (!usedPointer.value) return;
   event.preventDefault();
-  trigger.value?.focus({ focusVisible: false, preventScroll: true });
+  trigger.value?.focus(
+    usedPointer.value
+      ? { focusVisible: false, preventScroll: true }
+      : { preventScroll: true },
+  );
 };
 const choose = (value: unknown) => {
   if (!isLanguage(value)) return;
