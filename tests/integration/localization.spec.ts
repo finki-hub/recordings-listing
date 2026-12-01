@@ -206,3 +206,35 @@ test('mobile dropdown supports keyboard selection, persistence and unavailable s
   await expect(page).toHaveURL(turkishHomePattern);
   expect(errors).toEqual([]);
 });
+
+test.describe('reduced motion', () => {
+  test.use({ reducedMotion: 'reduce' });
+
+  test('keyboard language selection keeps focus on the trigger', async ({
+    context,
+    page,
+  }) => {
+    await isolateNetwork(context);
+    const errors = collectErrors(page);
+    await page.setViewportSize({ height: 812, width: 375 });
+    await page.goto('/tr/');
+    await page.getByRole('combobox').focus();
+    await page.keyboard.press('Enter');
+    await expect(
+      page.getByRole('option', { exact: true, name: 'Türkçe' }),
+    ).toBeFocused();
+    await page.keyboard.press('Home');
+    await expect(
+      page.getByRole('option', { exact: true, name: 'English' }),
+    ).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page.getByRole('combobox')).toBeFocused();
+    expect(
+      await page
+        .getByRole('combobox')
+        .evaluate((el) => el.matches(':focus-visible')),
+    ).toBe(true);
+    expect(errors).toEqual([]);
+  });
+});
