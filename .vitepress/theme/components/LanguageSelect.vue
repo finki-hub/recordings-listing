@@ -15,7 +15,7 @@ import {
   SelectViewport,
 } from 'reka-ui';
 import { useRouter } from 'vitepress';
-import { ref, useId, useTemplateRef } from 'vue';
+import { nextTick, ref, useId, useTemplateRef } from 'vue';
 
 import {
   isLanguage,
@@ -36,17 +36,27 @@ const markPointer = () => {
 const markKeyboard = () => {
   usedPointer.value = false;
 };
-const restoreFocus = (event: Event) => {
-  if (!usedPointer.value) return;
-  event.preventDefault();
-  trigger.value?.focus({ focusVisible: false, preventScroll: true });
+const focusTrigger = () => {
+  trigger.value?.focus(
+    usedPointer.value
+      ? { focusVisible: false, preventScroll: true }
+      : { preventScroll: true },
+  );
 };
-const choose = (value: unknown) => {
+const restoreFocus = (event: Event) => {
+  event.preventDefault();
+  focusTrigger();
+};
+const choose = async (value: unknown) => {
   if (!isLanguage(value)) return;
   saveLanguagePreference(value);
-  void router.go(
+  await router.go(
     localizedPath(location.pathname, value) + location.search + location.hash,
   );
+  // VitePress can move focus to its skip-link target after the closing Select
+  // restored it, e.g. when the close animation is disabled.
+  await nextTick();
+  focusTrigger();
 };
 </script>
 
