@@ -1,6 +1,6 @@
 {
   "dependencies": {
-    "@lucide/vue": "^1.79.0",
+    "@lucide/vue": "^1.83.0",
     "@mdit-vue/shared": "^4.0.0",
     "posthog-js": "^1.455.4",
     "reka-ui": "^2.12.0",
