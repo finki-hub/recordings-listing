@@ -6,6 +6,7 @@ const buildRevisionPattern = /^[0-9a-f]{40}$/u;
 
 const UUID = uuidPattern;
 const EVENTS = new Set([
+  '$pageview',
   'catalog_search_v2',
   'result_clicked_v2',
   'search_results_updated_v2',
@@ -59,6 +60,37 @@ const copyIdentifiers = (
   }
 };
 
+const copyCounts = (
+  event: string,
+  input: Record<string, unknown>,
+  properties: Record<string, unknown>,
+) => {
+  for (const field of [
+    'result_count',
+    ...(event === 'result_clicked_v2' ? ['position'] : []),
+  ]) {
+    const value = input[field];
+    if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0)
+      properties[field] = value;
+  }
+};
+
+// Reduces the SDK's page URL to origin and pathname: no query, hash or credentials.
+const pageProperties = (url: unknown): null | Record<string, string> => {
+  if (typeof url !== 'string') return null;
+  try {
+    const { host, pathname, protocol } = new URL(url);
+    if (protocol !== 'http:' && protocol !== 'https:') return null;
+    return {
+      $current_url: `${protocol}//${host}${pathname}`,
+      $host: host,
+      $pathname: pathname,
+    };
+  } catch {
+    return null;
+  }
+};
+
 const ignoreCapture: CaptureSearchEvent = () => {};
 
 // Reconstruct both levels: SDK defaults, persisted properties and caller-supplied
@@ -82,18 +114,13 @@ export const analyticsConfig = (
       token: key,
     };
     copyIdentifiers(input, properties);
-    for (const field of [
-      'result_count',
-      ...(event.event === 'result_clicked_v2' ? ['position'] : []),
-    ]) {
-      const value = input[field];
-      if (
-        typeof value === 'number' &&
-        Number.isSafeInteger(value) &&
-        value >= 0
-      )
-        properties[field] = value;
-    }
+    const page =
+      event.event === '$pageview'
+        ? pageProperties(input['$current_url'])
+        : undefined;
+    if (page === null) return null;
+    Object.assign(properties, page);
+    if (event.event !== '$pageview') copyCounts(event.event, input, properties);
     if (
       event.event === 'result_clicked_v2' &&
       typeof input['search_pending'] === 'boolean'
@@ -120,7 +147,7 @@ export const analyticsConfig = (
   capture_exceptions: false,
   capture_heatmaps: false,
   capture_pageleave: false,
-  capture_pageview: false,
+  capture_pageview: 'history_change' as const,
   capture_performance: false,
   disable_capture_url_hashes: true,
   disable_conversations: true,

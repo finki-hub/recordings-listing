@@ -29,7 +29,8 @@ const sidebarLinksSelector = '.VPSidebarItem a[href]';
 
 const POSTHOG_KEY = import.meta.env.VITE_POSTHOG_KEY;
 const POSTHOG_HOST =
-  import.meta.env.VITE_POSTHOG_HOST ?? 'https://eu.i.posthog.com';
+  // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- Empty string must also fall back.
+  import.meta.env.VITE_POSTHOG_HOST || 'https://eu.i.posthog.com';
 
 export default {
   // eslint-disable-next-line max-lines-per-function -- Preserve the existing sidebar lifecycle during the migration.

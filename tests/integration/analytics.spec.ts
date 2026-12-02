@@ -7,12 +7,15 @@ import { required } from '../helpers.ts';
 import {
   collectErrors,
   isolateNetwork,
+  math,
   oop,
   openSearch,
   readyResults,
 } from './helpers.ts';
 
+const mathRoutePattern = /matematika-1\.html$/u;
 const oopRoutePattern = /objektno-orientirano-programiranje\.html#/u;
+const pathPattern = /^\/courses\/[^?#]+\.html$/u;
 const uuidPattern = /^[0-9a-f-]{36}$/u;
 const analyticsEndpointPattern = /^http:\/\/127\.0\.0\.1:4188\/e\//u;
 
@@ -100,7 +103,27 @@ test('real modal emits private-safe installed SDK wire with settled keyboard-cli
     )
     .toBe(1);
 
-  const attempts = events.filter(
+  // A hash-only result jump keeps the path, so only a real route change adds a pageview.
+  await page.locator(`.VPSidebar a[href="${math}"]`).first().click();
+  await expect(page).toHaveURL(mathRoutePattern);
+  await expect
+    .poll(() => events.filter((event) => event.event === '$pageview').length, {
+      timeout: 15_000,
+    })
+    .toBe(2);
+  const pageviews = events.filter((event) => event.event === '$pageview');
+  expect(
+    pageviews.map((event) => event.properties['$current_url']),
+    'initial load and the client-side route change, without query or hash',
+  ).toEqual([`http://127.0.0.1:4187${oop}`, `http://127.0.0.1:4187${math}`]);
+  for (const pageview of pageviews) {
+    expect(pageview.properties['$host']).toBe('127.0.0.1:4187');
+    expect(pageview.properties['$pathname']).toMatch(pathPattern);
+    expect('$referrer' in pageview.properties).toBe(false);
+  }
+  const searchEvents = events.filter((event) => event.event !== '$pageview');
+
+  const attempts = searchEvents.filter(
     (event) => event.event === 'catalog_search_v2',
   );
   expect(attempts).toHaveLength(2);
@@ -111,7 +134,7 @@ test('real modal emits private-safe installed SDK wire with settled keyboard-cli
     attempts.find((event) => event.properties.result_count === 0),
   );
   const click = required(
-    events.find((event) => event.event === 'result_clicked_v2'),
+    searchEvents.find((event) => event.event === 'result_clicked_v2'),
   );
   expect(click.properties.search_id).toBe(successful.properties.search_id);
   expect(click.properties.search_pending).toBe(false);
@@ -121,10 +144,11 @@ test('real modal emits private-safe installed SDK wire with settled keyboard-cli
   );
   expect(empty.properties.search_id).not.toBe(successful.properties.search_id);
   expect(
-    required(events.find((event) => event.event === 'search_zero_results_v2'))
-      .properties.search_id,
+    required(
+      searchEvents.find((event) => event.event === 'search_zero_results_v2'),
+    ).properties.search_id,
   ).toBe(empty.properties.search_id);
-  for (const event of events) {
+  for (const event of searchEvents) {
     expect(
       Object.keys(event).filter(
         (key) =>
@@ -145,7 +169,10 @@ test('real modal emits private-safe installed SDK wire with settled keyboard-cli
     expect(Number.isSafeInteger(event.properties.result_count)).toBe(true);
     expect(event.properties.result_count).toBeGreaterThanOrEqual(0);
     const allowed = new Set([
+      '$current_url',
       '$device_id',
+      '$host',
+      '$pathname',
       '$process_person_profile',
       '$session_id',
       '$window_id',
@@ -173,8 +200,6 @@ test('real modal emits private-safe installed SDK wire with settled keyboard-cli
       encoded,
       'integration-private',
       'example.test',
-      'objektno-orientirano-programiranje',
-      '$current_url',
       'query',
       'result_id',
       '$set',

@@ -116,7 +116,7 @@ export const sdkBrowser = (bundle = false, offline = false) => {
     };
   };
   const location = new URL(
-    `https://recordings.example.test/${encoded}?q=${encoded}&utm_source=${encoded}#${encoded}`,
+    `https://recordings.invalid/guides/page.html?q=${encoded}&utm_source=${encoded}#${encoded}`,
   );
   const listeners = new Map<string, Array<() => void>>();
   const target = () => ({

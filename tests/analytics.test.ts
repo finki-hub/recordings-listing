@@ -257,9 +257,9 @@ test('final allowlist reconstructs envelope and properties, validating safe scal
     },
   });
   for (const event of [
-    '$pageview',
     '$autocapture',
     '$exception',
+    '$pageleave',
     '$snapshot',
     '$web_vitals',
     '$identify',
@@ -327,7 +327,7 @@ test('production before_send rejects unknown events even with a valid UUID', () 
   initAnalytics(sdk, key);
   const beforeSend = sdk.config.before_send;
   assert.ok(typeof beforeSend === 'function');
-  for (const event of ['$pageview', 'catalog_search', 'unknown_event']) {
+  for (const event of ['$pageleave', 'catalog_search', 'unknown_event']) {
     assert.equal(
       beforeSend({
         event,
@@ -531,8 +531,10 @@ test('shipped bundle reaches transport, while an unsanitized control exposes sen
     });
     time.tick(5_000);
     await Promise.resolve();
-    assert.equal(requests.length, 1);
-    const wire = JSON.stringify(await decode(at(requests, 0)));
+    // The initial pageview and the search event travel in separate requests.
+    assert.equal(requests.length, 2);
+    const payloads = await Promise.all(requests.map((r) => decode(r)));
+    const wire = payloads.map((payload) => JSON.stringify(payload)).join('\n');
     assert.equal(wire.includes(PRIVATE), !sanitized);
     assert.equal(wire.includes(encoded), !sanitized);
     assert.equal(
@@ -540,7 +542,9 @@ test('shipped bundle reaches transport, while an unsanitized control exposes sen
       !sanitized,
       'SDK URL defaults pass through the sanitizer',
     );
+    assert.equal(wire.includes('utm_source'), !sanitized);
     assert.ok(wire.includes('catalog_search_v2'));
+    assert.ok(wire.includes('$pageview'));
   }
 });
 
@@ -824,4 +828,82 @@ test('programmatic clear before settlement cancels cached query and stale click 
     'neither the cleared attempt nor a stale result click is attributed',
   );
   dispose();
+});
+
+test('pageview allowlist keeps only origin, pathname and standard fields', () => {
+  const clean = analyticsConfig(key).before_send({
+    $set: { email: PRIVATE },
+    event: '$pageview',
+    properties: {
+      $current_url: `https://user:secret@recordings.invalid:8443/guides/page.html?q=${encoded}&utm_source=${encoded}#${encoded}`,
+      $host: PRIVATE,
+      $pathname: PRIVATE,
+      $referrer: `https://example.test/?q=${encoded}`,
+      $referring_domain: 'example.test',
+      app_revision: sha,
+      distinct_id: attempt,
+      navigation_type: PRIVATE,
+      query: PRIVATE,
+      search_id: attempt,
+      token: PRIVATE,
+    },
+    uuid: attempt,
+  });
+  assert.deepEqual(clean, {
+    event: '$pageview',
+    properties: {
+      $current_url: 'https://recordings.invalid:8443/guides/page.html',
+      $host: 'recordings.invalid:8443',
+      $pathname: '/guides/page.html',
+      $process_person_profile: false,
+      analytics_schema_version: 2,
+      distinct_id: attempt,
+      search_id: attempt,
+      service: 'recordings-listing',
+      token: key,
+    },
+    uuid: attempt,
+  });
+  for (const url of [
+    undefined,
+    '',
+    'not a url',
+    'file:///guides/page.html',
+    { href: PRIVATE },
+  ]) {
+    assert.equal(
+      analyticsConfig(key).before_send({
+        event: '$pageview',
+        properties: { $current_url: url },
+        uuid: attempt,
+      }),
+      null,
+    );
+  }
+});
+
+test('SDK sends the initial pageview with a stripped URL and no referrer', async () => {
+  const { requests, sdk, time } = sdkBrowser(true);
+  initAnalytics(sdk, key);
+  assert.equal(sdk.config.capture_pageview, 'history_change');
+  assert.equal(sdk.config.capture_pageleave, false);
+  time.tick(5_000);
+  await Promise.resolve();
+  const payloads = await Promise.all(requests.map((r) => decode(r)));
+  const events = payloads.flatMap((payload) => wireEvents(payload));
+  assert.deepEqual(
+    events.map((event) => event.event),
+    ['$pageview'],
+  );
+  const { properties } = at(events, 0);
+  assert.equal(
+    properties['$current_url'],
+    'https://recordings.invalid/guides/page.html',
+  );
+  assert.equal(properties['$host'], 'recordings.invalid');
+  assert.equal(properties['$pathname'], '/guides/page.html');
+  assert.equal('$referrer' in properties, false);
+  const wire = JSON.stringify(events);
+  for (const sentinel of [PRIVATE, encoded, 'utm_source', 'example.test'])
+    assert.ok(!wire.includes(sentinel), `unexpected ${sentinel}`);
 });
