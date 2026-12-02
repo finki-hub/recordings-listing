@@ -120,8 +120,7 @@ export const analyticsConfig = (
         : undefined;
     if (page === null) return null;
     Object.assign(properties, page);
-    if (event.event !== '$pageview')
-      copyCounts(event.event, input, properties);
+    if (event.event !== '$pageview') copyCounts(event.event, input, properties);
     if (
       event.event === 'result_clicked_v2' &&
       typeof input['search_pending'] === 'boolean'
