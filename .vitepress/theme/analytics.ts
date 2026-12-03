@@ -3,6 +3,7 @@ import type { CaptureResult, PostHogConfig } from 'posthog-js';
 const uuidPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const buildRevisionPattern = /^[0-9a-f]{40}$/u;
+const versionPattern = /^\d+\.\d+\.\d+$/u;
 
 const UUID = uuidPattern;
 const EVENTS = new Set([
@@ -18,6 +19,7 @@ const revision =
 export type CaptureSearchEvent = (
   event: SearchEventName,
   properties: SearchProperties,
+  timestamp?: Date,
 ) => void;
 
 export type SearchEventName =
@@ -41,7 +43,11 @@ type AnalyticsInput = {
   uuid?: unknown;
 };
 type AnalyticsSdk = {
-  capture: (event: string, properties: SearchProperties) => unknown;
+  capture: (
+    event: string,
+    properties: SearchProperties,
+    options?: { timestamp?: Date },
+  ) => unknown;
   init: (key: string, config: Partial<PostHogConfig>) => unknown;
 };
 const copyIdentifiers = (
@@ -108,12 +114,19 @@ export const analyticsConfig = (
     if (!event || !EVENTS.has(event.event)) return null;
     const input = event.properties ?? {};
     const properties: Record<string, unknown> = {
+      $geoip_disable: true,
+      $lib: 'web',
       $process_person_profile: false,
       analytics_schema_version: 2,
       service: 'recordings-listing',
       token: key,
     };
     copyIdentifiers(input, properties);
+    if (
+      typeof input['$lib_version'] === 'string' &&
+      versionPattern.test(input['$lib_version'])
+    )
+      properties['$lib_version'] = input['$lib_version'];
     const page =
       event.event === '$pageview'
         ? pageProperties(input['$current_url'])
@@ -161,9 +174,12 @@ export const analyticsConfig = (
   logs: { beforeSend: () => null, captureConsoleLogs: false },
   metrics: { beforeSend: () => null, network: false },
   opt_in_site_apps: false,
+  // Page memory only: no cookies or localStorage, so visits are not linked.
+  persistence: 'memory' as const,
   person_profiles: 'never' as const,
   rageclick: false,
   remote_config_refresh_interval_ms: 0,
+  respect_dnt: true,
   save_campaign_params: false,
   save_referrer: false,
 });
@@ -186,9 +202,9 @@ export const initAnalytics = (
           : null;
       },
     });
-    return (event, properties) => {
+    return (event, properties, timestamp) => {
       try {
-        sdk.capture(event, properties);
+        sdk.capture(event, properties, timestamp ? { timestamp } : undefined);
       } catch {
         /* Analytics must not interrupt navigation. */
       }
@@ -197,6 +213,39 @@ export const initAnalytics = (
     return ignoreCapture;
   }
 };
+// Events captured before the SDK loads wait here, keeping their capture time.
+// The cap bounds memory if loading stalls.
+const MAX_QUEUED_EVENTS = 50;
+
+export const loadAnalytics = (
+  load: () => Promise<AnalyticsSdk>,
+  key: string,
+  host?: string,
+): CaptureSearchEvent => {
+  if (!key) return ignoreCapture;
+  let capture: CaptureSearchEvent | undefined;
+  const queue: Array<[SearchEventName, SearchProperties, Date]> = [];
+  const start = async () => {
+    try {
+      capture = initAnalytics(await load(), key, host);
+    } catch {
+      capture = ignoreCapture;
+    }
+    for (const [event, properties, timestamp] of queue.splice(0))
+      capture(event, properties, timestamp);
+  };
+  void start();
+  return (event, properties) => {
+    if (capture) {
+      capture(event, properties);
+      return;
+    }
+    if (queue.length >= MAX_QUEUED_EVENTS) queue.shift();
+    // eslint-disable-next-line unicorn/prefer-temporal -- The SDK accepts a Date timestamp.
+    queue.push([event, properties, new Date()]);
+  };
+};
+
 export const resolveBuildRevision = (
   env: Record<string, string | undefined>,
 ) => {

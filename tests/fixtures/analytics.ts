@@ -111,6 +111,7 @@ export const sdkBrowser = (bundle = false, offline = false) => {
     const values = new Map<string, string>();
     return {
       getItem: (k: string) => values.get(k) ?? null,
+      keys: () => values.keys().toArray(),
       removeItem: (k: string) => values.delete(k),
       setItem: (k: string, v: unknown) => values.set(k, String(v)),
     };

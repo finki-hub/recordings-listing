@@ -1,7 +1,6 @@
 import type { Theme } from 'vitepress';
 import type { ComponentPublicInstance } from 'vue';
 
-import { posthog } from 'posthog-js';
 import DefaultTheme from 'vitepress/theme';
 
 import {
@@ -10,7 +9,7 @@ import {
   stripLanguagePrefix,
   translations,
 } from '../i18n.ts';
-import { initAnalytics } from './analytics.ts';
+import { loadAnalytics } from './analytics.ts';
 import LearnifyCourseCallout from './components/LearnifyCourseCallout.vue';
 import { useFavorites } from './composables/useFavorites.ts';
 import {
@@ -30,7 +29,7 @@ const sidebarLinksSelector = '.VPSidebarItem a[href]';
 const POSTHOG_KEY = import.meta.env.VITE_POSTHOG_KEY;
 const POSTHOG_HOST =
   // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- Empty string must also fall back.
-  import.meta.env.VITE_POSTHOG_HOST || 'https://eu.i.posthog.com';
+  import.meta.env.VITE_POSTHOG_HOST?.trim() || 'https://eu.i.posthog.com';
 
 export default {
   // eslint-disable-next-line max-lines-per-function -- Preserve the existing sidebar lifecycle during the migration.
@@ -54,7 +53,15 @@ export default {
       const currentCopy = () => translations[currentLanguage()];
 
       if (POSTHOG_KEY) {
-        const capture = initAnalytics(posthog, POSTHOG_KEY, POSTHOG_HOST);
+        // Load the SDK in its own chunk so it never delays the first render.
+        const capture = loadAnalytics(
+          async () => {
+            const { posthog } = await import('posthog-js');
+            return posthog;
+          },
+          POSTHOG_KEY,
+          POSTHOG_HOST,
+        );
         const disposeAnalytics = attachSearchAnalytics(capture);
         app.onUnmount(disposeAnalytics);
       }

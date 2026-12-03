@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import test from 'node:test';
+import { setImmediate as settle } from 'node:timers/promises';
 
 import type { WireEvent } from './wire-types.ts';
 
@@ -9,6 +10,7 @@ import {
   analyticsConfig,
   type CaptureSearchEvent,
   initAnalytics,
+  loadAnalytics,
   resolveBuildRevision,
 } from '../.vitepress/theme/analytics.ts';
 import {
@@ -37,6 +39,7 @@ const hasValidTimestamp = (value: string) =>
 const collator = new Intl.Collator();
 const posthogEndpointPattern = /^https:\/\/eu\.i\.posthog\.com\/e\//u;
 const uuidPattern = /^[0-9a-f-]{36}$/u;
+const versionPattern = /^\d+\.\d+\.\d+$/u;
 
 test('settled attempts: no keystroke inflation, exact identity, cancellation and click linkage', () => {
   const time = clock();
@@ -137,6 +140,69 @@ test('latest dynamic result count wins at settlement; failures never interrupt s
   });
   assert.doesNotThrow(() => {
     broken.click(0);
+  });
+});
+
+test('SDK keeps identity in page memory only and honors Do Not Track', () => {
+  for (const persisted of [false, true]) {
+    const { context, sdk } = sdkBrowser(true);
+    const config = analyticsConfig(key);
+    if (persisted) Reflect.set(config, 'persistence', 'localStorage+cookie');
+    else {
+      assert.equal(config.persistence, 'memory');
+      assert.equal(config.respect_dnt, true);
+    }
+    sdk.init(key, config);
+    sdk.capture('catalog_search_v2', { result_count: 1, search_id: attempt });
+    const stored = [
+      context.document.cookie,
+      ...context.localStorage.keys(),
+      ...context.sessionStorage.keys(),
+    ].join(' ');
+    // The persisted control proves the fixture observes SDK storage writes.
+    assert.equal(stored.includes('ph_'), persisted, stored);
+  }
+});
+
+test('deferred SDK load queues early events with their capture time', async () => {
+  const captured: Array<[string, unknown, unknown]> = [];
+  const { promise, resolve } =
+    Promise.withResolvers<Parameters<typeof initAnalytics>[0]>();
+  const capture = loadAnalytics(async () => promise, key);
+  for (let index = 0; index < 52; index += 1)
+    capture('search_results_updated_v2', { result_count: index });
+  resolve({
+    capture: (event, properties, options) => {
+      captured.push([event, properties, options?.timestamp]);
+    },
+    init: () => {},
+  });
+  await settle();
+  assert.equal(captured.length, 50, 'queue keeps the newest 50 events');
+  assert.deepEqual(at(captured, 0)[1], { result_count: 2 });
+  assert.ok(at(captured, 0)[2] instanceof Date, 'queued time is kept');
+  capture('catalog_search_v2', { result_count: 1 });
+  assert.deepEqual(at(captured, 50), [
+    'catalog_search_v2',
+    { result_count: 1 },
+    undefined,
+  ]);
+
+  let loaded = false;
+  loadAnalytics(() => {
+    loaded = true;
+    return promise;
+  }, '')('catalog_search_v2', {});
+  assert.equal(loaded, false, 'missing key never loads the SDK');
+  const offline = Promise.withResolvers<Parameters<typeof initAnalytics>[0]>();
+  const failed = loadAnalytics(async () => offline.promise, key);
+  offline.reject(new Error('offline'));
+  assert.doesNotThrow(() => {
+    failed('catalog_search_v2', {});
+  });
+  await settle();
+  assert.doesNotThrow(() => {
+    failed('catalog_search_v2', {});
   });
 });
 
@@ -250,6 +316,8 @@ test('final allowlist reconstructs envelope and properties, validating safe scal
   assert.deepEqual(clean, {
     event: 'catalog_search_v2',
     properties: {
+      $geoip_disable: true,
+      $lib: 'web',
       $process_person_profile: false,
       analytics_schema_version: 2,
       service: 'recordings-listing',
@@ -291,6 +359,8 @@ test('production before_send accepts valid UUIDs and sanitizes the envelope', ()
     {
       event: 'catalog_search_v2',
       properties: {
+        $geoip_disable: true,
+        $lib: 'web',
         $process_person_profile: false,
         analytics_schema_version: 2,
         result_count: 2,
@@ -492,6 +562,9 @@ test('installed SDK wire excludes private inputs, including persisted defaults a
     assert.equal(event.properties.token, key);
     assert.equal(event.properties.$process_person_profile, false);
     assert.equal(event.properties.analytics_schema_version, 2);
+    assert.equal(event.properties['$geoip_disable'], true);
+    assert.equal(event.properties['$lib'], 'web');
+    assert.match(String(event.properties['$lib_version']), versionPattern);
     assert.match(event.properties.distinct_id ?? '', uuidPattern);
     assert.deepEqual(
       Object.keys(event).filter(
@@ -853,7 +926,9 @@ test('pageview allowlist keeps only origin, pathname and standard fields', () =>
     event: '$pageview',
     properties: {
       $current_url: 'https://recordings.invalid:8443/guides/page.html',
+      $geoip_disable: true,
       $host: 'recordings.invalid:8443',
+      $lib: 'web',
       $pathname: '/guides/page.html',
       $process_person_profile: false,
       analytics_schema_version: 2,
