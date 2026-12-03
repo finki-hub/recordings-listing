@@ -60,7 +60,7 @@ test('settled attempts: no keystroke inflation, exact identity, cancellation and
   assert.equal(at(events, 0).properties.search_id, undefined);
   time.tick(1);
   const id = at(events, 1).properties.search_id;
-  assert.equal(at(events, 1).event, 'catalog_search_v2');
+  assert.equal(at(events, 1).event, 'catalog_search');
   tracker.click(0);
   assert.equal(at(events, 2).properties.search_id, id);
   tracker.update(`${PRIVATE}x`, 2);
@@ -79,7 +79,7 @@ test('settled attempts: no keystroke inflation, exact identity, cancellation and
     'quiet restoration relinks clicks',
   );
   tracker.update(PRIVATE, 3);
-  assert.equal(at(events, 4).event, 'search_results_updated_v2');
+  assert.equal(at(events, 4).event, 'search_results_updated');
   assert.equal(at(events, 4).properties.search_id, id);
   tracker.update(PRIVATE, 3);
   assert.equal(events.length, 5, 'same result count is deduplicated');
@@ -90,7 +90,7 @@ test('settled attempts: no keystroke inflation, exact identity, cancellation and
     id,
     'spaces remain part of identity',
   );
-  assert.equal(at(events, 6).event, 'search_zero_results_v2');
+  assert.equal(at(events, 6).event, 'search_zero_results');
   tracker.update(PRIVATE.toUpperCase(), 1);
   time.tick(500);
   assert.notEqual(
@@ -153,7 +153,7 @@ test('SDK keeps identity in page memory only and honors Do Not Track', () => {
       assert.equal(config.respect_dnt, true);
     }
     sdk.init(key, config);
-    sdk.capture('catalog_search_v2', { result_count: 1, search_id: attempt });
+    sdk.capture('catalog_search', { result_count: 1, search_id: attempt });
     const stored = [
       context.document.cookie,
       ...context.localStorage.keys(),
@@ -170,7 +170,7 @@ test('deferred SDK load queues early events with their capture time', async () =
     Promise.withResolvers<Parameters<typeof initAnalytics>[0]>();
   const capture = loadAnalytics(async () => promise, key);
   for (let index = 0; index < 52; index += 1)
-    capture('search_results_updated_v2', { result_count: index });
+    capture('search_results_updated', { result_count: index });
   resolve({
     capture: (event, properties, options) => {
       captured.push([event, properties, options?.timestamp]);
@@ -181,9 +181,9 @@ test('deferred SDK load queues early events with their capture time', async () =
   assert.equal(captured.length, 50, 'queue keeps the newest 50 events');
   assert.deepEqual(at(captured, 0)[1], { result_count: 2 });
   assert.ok(at(captured, 0)[2] instanceof Date, 'queued time is kept');
-  capture('catalog_search_v2', { result_count: 1 });
+  capture('catalog_search', { result_count: 1 });
   assert.deepEqual(at(captured, 50), [
-    'catalog_search_v2',
+    'catalog_search',
     { result_count: 1 },
     undefined,
   ]);
@@ -192,17 +192,17 @@ test('deferred SDK load queues early events with their capture time', async () =
   loadAnalytics(() => {
     loaded = true;
     return promise;
-  }, '')('catalog_search_v2', {});
+  }, '')('catalog_search', {});
   assert.equal(loaded, false, 'missing key never loads the SDK');
   const offline = Promise.withResolvers<Parameters<typeof initAnalytics>[0]>();
   const failed = loadAnalytics(async () => offline.promise, key);
   offline.reject(new Error('offline'));
   assert.doesNotThrow(() => {
-    failed('catalog_search_v2', {});
+    failed('catalog_search', {});
   });
   await settle();
   assert.doesNotThrow(() => {
-    failed('catalog_search_v2', {});
+    failed('catalog_search', {});
   });
 });
 
@@ -216,7 +216,7 @@ test('missing key, initialization failure and capture failure fail open', () => 
       },
     },
     '',
-  )('catalog_search_v2', {});
+  )('catalog_search', {});
   assert.equal(initialized, false);
   const unavailable = {
     capture: () => {
@@ -227,14 +227,14 @@ test('missing key, initialization failure and capture failure fail open', () => 
     },
   };
   assert.doesNotThrow(() => {
-    initAnalytics(unavailable, '')('catalog_search_v2', {});
+    initAnalytics(unavailable, '')('catalog_search', {});
   });
   assert.doesNotThrow(() => {
-    initAnalytics(unavailable, key)('catalog_search_v2', {});
+    initAnalytics(unavailable, key)('catalog_search', {});
   });
   assert.doesNotThrow(() => {
     initAnalytics({ ...unavailable, init: () => {} }, key)(
-      'catalog_search_v2',
+      'catalog_search',
       {},
     );
   });
@@ -276,7 +276,7 @@ test('build revision accepts only trusted full lowercase build SHAs', async () =
       `data:text/javascript;base64,${Buffer.from(stripTypeScriptTypes(compiled)).toString('base64')}`
     )) as { analyticsConfig: typeof analyticsConfig };
     const clean = module.analyticsConfig(key).before_send({
-      event: 'catalog_search_v2',
+      event: 'catalog_search',
       properties: {
         analytics_schema_version: 999,
         app_revision: 'b'.repeat(40),
@@ -287,7 +287,7 @@ test('build revision accepts only trusted full lowercase build SHAs', async () =
       clean.properties['app_revision'],
       revision === sha ? sha : undefined,
     );
-    assert.equal(clean.properties['analytics_schema_version'], 2);
+    assert.equal(clean.properties['analytics_schema_version'], 3);
   }
 });
 
@@ -295,7 +295,7 @@ test('final allowlist reconstructs envelope and properties, validating safe scal
   const clean = analyticsConfig(key).before_send({
     $set: { email: PRIVATE },
     $set_once: { query: encoded },
-    event: 'catalog_search_v2',
+    event: 'catalog_search',
     properties: {
       $set: { email: PRIVATE },
       $set_once: { query: encoded },
@@ -314,12 +314,12 @@ test('final allowlist reconstructs envelope and properties, validating safe scal
     uuid: PRIVATE,
   });
   assert.deepEqual(clean, {
-    event: 'catalog_search_v2',
+    event: 'catalog_search',
     properties: {
       $geoip_disable: true,
       $lib: 'web',
       $process_person_profile: false,
-      analytics_schema_version: 2,
+      analytics_schema_version: 3,
       service: 'recordings-listing',
       token: key,
     },
@@ -329,11 +329,11 @@ test('final allowlist reconstructs envelope and properties, validating safe scal
     '$exception',
     '$pageleave',
     '$snapshot',
-    '$web_vitals',
     '$identify',
-    'catalog_search',
-    'search_zero_results',
-    'result_clicked',
+    'catalog_search_v2',
+    'result_clicked_v2',
+    'search_results_updated_v2',
+    'search_zero_results_v2',
   ]) {
     assert.equal(
       analyticsConfig(key).before_send({
@@ -352,17 +352,17 @@ test('production before_send accepts valid UUIDs and sanitizes the envelope', ()
   assert.ok(typeof beforeSend === 'function');
   assert.deepEqual(
     beforeSend({
-      event: 'catalog_search_v2',
+      event: 'catalog_search',
       properties: { query: PRIVATE, result_count: 2, search_id: attempt },
       uuid: attempt,
     }),
     {
-      event: 'catalog_search_v2',
+      event: 'catalog_search',
       properties: {
         $geoip_disable: true,
         $lib: 'web',
         $process_person_profile: false,
-        analytics_schema_version: 2,
+        analytics_schema_version: 3,
         result_count: 2,
         search_id: attempt,
         service: 'recordings-listing',
@@ -379,7 +379,7 @@ test('production before_send rejects missing and malformed UUIDs', () => {
   const beforeSend = sdk.config.before_send;
   assert.ok(typeof beforeSend === 'function');
   const envelope = {
-    event: 'catalog_search_v2',
+    event: 'catalog_search',
     properties: { result_count: 2, search_id: attempt },
     uuid: attempt,
   };
@@ -397,7 +397,7 @@ test('production before_send rejects unknown events even with a valid UUID', () 
   initAnalytics(sdk, key);
   const beforeSend = sdk.config.before_send;
   assert.ok(typeof beforeSend === 'function');
-  for (const event of ['$pageleave', 'catalog_search', 'unknown_event']) {
+  for (const event of ['$pageleave', 'catalog_search_v2', 'unknown_event']) {
     assert.equal(
       beforeSend({
         event,
@@ -458,7 +458,7 @@ test('installed SDK wire excludes private inputs, including persisted defaults a
     nested: { secret: encoded },
     query: PRIVATE,
   });
-  capture('catalog_search_v2', {
+  capture('catalog_search', {
     $set: { email: PRIVATE },
     $set_once: { query: encoded },
     query: PRIVATE,
@@ -474,7 +474,7 @@ test('installed SDK wire excludes private inputs, including persisted defaults a
     '$web_vitals',
     '$identify',
     '$heatmaps',
-    'catalog_search',
+    'catalog_search_v2',
   ])
     sdk.capture(event, { query: PRIVATE });
   sdk.captureException(new Error(PRIVATE));
@@ -486,15 +486,15 @@ test('installed SDK wire excludes private inputs, including persisted defaults a
   sdk.metrics.count(PRIVATE, 1, { attributes: { query: encoded } });
   await sdk.metrics.flush();
   sdk.reloadFeatureFlags();
-  capture('result_clicked_v2', {
+  capture('result_clicked', {
     position: 1,
     result_count: 2,
     result_id: PRIVATE,
     search_id: attempt,
     search_pending: false,
   });
-  capture('search_results_updated_v2', { result_count: 5, search_id: attempt });
-  capture('search_zero_results_v2', { result_count: 0, search_id: attempt });
+  capture('search_results_updated', { result_count: 5, search_id: attempt });
+  capture('search_zero_results', { result_count: 0, search_id: attempt });
   time.tick(5_000);
   await Promise.resolve();
   await Promise.resolve();
@@ -542,10 +542,10 @@ test('installed SDK wire excludes private inputs, including persisted defaults a
   assert.deepEqual(
     events.map((e) => e.event),
     [
-      'catalog_search_v2',
-      'result_clicked_v2',
-      'search_results_updated_v2',
-      'search_zero_results_v2',
+      'catalog_search',
+      'result_clicked',
+      'search_results_updated',
+      'search_zero_results',
     ],
     JSON.stringify(events),
   );
@@ -561,7 +561,7 @@ test('installed SDK wire excludes private inputs, including persisted defaults a
     assert.equal(event.properties.search_id, attempt);
     assert.equal(event.properties.token, key);
     assert.equal(event.properties.$process_person_profile, false);
-    assert.equal(event.properties.analytics_schema_version, 2);
+    assert.equal(event.properties.analytics_schema_version, 3);
     assert.equal(event.properties['$geoip_disable'], true);
     assert.equal(event.properties['$lib'], 'web');
     assert.match(String(event.properties['$lib_version']), versionPattern);
@@ -581,7 +581,7 @@ test('installed SDK wire excludes private inputs, including persisted defaults a
   assert.equal(sdk.config.disable_session_recording, true);
   sdk.opt_out_capturing();
   const previous = requests.length;
-  capture('catalog_search_v2', { result_count: 1, search_id: attempt });
+  capture('catalog_search', { result_count: 1, search_id: attempt });
   time.tick(5_000);
   assert.equal(requests.length, previous, 'opt-out is honored');
 });
@@ -596,7 +596,7 @@ test('shipped bundle reaches transport, while an unsanitized control exposes sen
       Reflect.deleteProperty(config, 'before_send');
       sdk.init(key, config);
     }
-    sdk.capture('catalog_search_v2', {
+    sdk.capture('catalog_search', {
       nested: { value: encoded },
       query: PRIVATE,
       result_count: 1,
@@ -616,7 +616,7 @@ test('shipped bundle reaches transport, while an unsanitized control exposes sen
       'SDK URL defaults pass through the sanitizer',
     );
     assert.equal(wire.includes('utm_source'), !sanitized);
-    assert.ok(wire.includes('catalog_search_v2'));
+    assert.ok(wire.includes('catalog_search'));
     assert.ok(wire.includes('$pageview'));
   }
 });
@@ -699,7 +699,7 @@ test('DOM observer preserves inputs/navigation and disposes listeners when modal
     } as unknown as typeof MutationObserver,
   );
   t.mock.timers.tick(500);
-  assert.equal(at(events, 0)[0], 'catalog_search_v2');
+  assert.equal(at(events, 0)[0], 'catalog_search');
   get(
     first.box.handlers,
     'click',
@@ -767,7 +767,7 @@ test('busy search waits beyond 500ms and settles nonempty on attribute-only read
   await mutate('attributes', 'aria-busy');
   assert.deepEqual(
     events.map(({ event }) => event),
-    ['catalog_search_v2'],
+    ['catalog_search'],
   );
   assert.equal(at(events, 0).properties.result_count, 3);
   assert.deepEqual(fixture.options.attributeFilter, ['aria-busy']);
@@ -796,7 +796,7 @@ test('completed empty requires the no-results marker and emits exactly one zero'
   await mutate();
   assert.deepEqual(
     events.map(({ event }) => event),
-    ['catalog_search_v2', 'search_zero_results_v2'],
+    ['catalog_search', 'search_zero_results'],
   );
   assert.equal(
     at(events, 0).properties.search_id,
@@ -931,7 +931,7 @@ test('pageview allowlist keeps only origin, pathname and standard fields', () =>
       $lib: 'web',
       $pathname: '/guides/page.html',
       $process_person_profile: false,
-      analytics_schema_version: 2,
+      analytics_schema_version: 3,
       distinct_id: attempt,
       search_id: attempt,
       service: 'recordings-listing',

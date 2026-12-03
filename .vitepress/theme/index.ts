@@ -56,7 +56,11 @@ export default {
         // Load the SDK in its own chunk so it never delays the first render.
         const capture = loadAnalytics(
           async () => {
-            const { posthog } = await import('posthog-js');
+            const [{ posthog }] = await Promise.all([
+              import('posthog-js'),
+              // Bundled because external scripts are never loaded.
+              import('posthog-js/dist/web-vitals'),
+            ]);
             return posthog;
           },
           POSTHOG_KEY,

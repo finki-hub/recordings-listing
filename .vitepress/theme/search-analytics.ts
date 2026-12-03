@@ -40,7 +40,7 @@ export const createSearchTracker = ({
   const reportResults = (event: SearchEventName, id: string) => {
     const properties = { result_count: count, search_id: id };
     send(event, properties);
-    if (count === 0) send('search_zero_results_v2', properties);
+    if (count === 0) send('search_zero_results', properties);
   };
   const work = {
     settle: () => {
@@ -62,12 +62,12 @@ export const createSearchTracker = ({
       if (settled?.query === query) {
         if (settled.count !== count) {
           settled.count = count;
-          reportResults('search_results_updated_v2', settled.id);
+          reportResults('search_results_updated', settled.id);
         }
         return;
       }
       settled = { count, id: randomUUID(), query };
-      reportResults('catalog_search_v2', settled.id);
+      reportResults('catalog_search', settled.id);
     },
     update: (value: string, resultCount: number, resultsReady = true) => {
       if (disposed) return;
@@ -100,7 +100,7 @@ export const createSearchTracker = ({
       )
         return;
       const linked = ready && timer === undefined && settled?.query === query;
-      send('result_clicked_v2', {
+      send('result_clicked', {
         position,
         result_count: count,
         search_pending: !linked,

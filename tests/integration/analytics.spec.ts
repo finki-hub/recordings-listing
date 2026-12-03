@@ -17,8 +17,25 @@ const mathRoutePattern = /matematika-1\.html$/u;
 const oopRoutePattern = /objektno-orientirano-programiranje\.html#/u;
 const pathPattern = /^\/courses\/[^?#]+\.html$/u;
 const uuidPattern = /^[0-9a-f-]{36}$/u;
+const webVitalsValuePattern = /^\$web_vitals_(?:CLS|FCP|INP|LCP)_value$/u;
 const versionPattern = /^\d+\.\d+\.\d+$/u;
 const analyticsEndpointPattern = /^http:\/\/127\.0\.0\.1:4188\/e\//u;
+
+// Core Web Vitals report whenever the browser settles a metric, so they may
+// or may not arrive; when they do, they carry only metric values.
+const expectWebVitalsOnlyMetrics = (events: WireEvent[]) => {
+  const vitals = events.filter((event) => event.event === '$web_vitals');
+  for (const vital of vitals) {
+    expect(vital.properties['$host']).toBe('127.0.0.1:4187');
+    const metrics = Object.entries(vital.properties).filter(([name]) =>
+      name.startsWith('$web_vitals_'),
+    );
+    for (const [name, value] of metrics) {
+      expect(name).toMatch(webVitalsValuePattern);
+      expect(typeof value === 'number' && value >= 0).toBe(true);
+    }
+  }
+};
 
 const persistedNames = async (context: BrowserContext, page: Page) => {
   const cookies = await context.cookies();
@@ -47,7 +64,7 @@ test('real modal emits private-safe installed SDK wire with settled keyboard-cli
   for (const value of [
     'phc_integration_test_only',
     'http://127.0.0.1:4188',
-    'catalog_search_v2',
+    'catalog_search',
   ]) {
     expect(
       builtJavaScript.includes(value),
@@ -77,8 +94,7 @@ test('real modal emits private-safe installed SDK wire with settled keyboard-cli
   await expect
     .poll(
       () =>
-        events.filter((event) => event.event === 'search_zero_results_v2')
-          .length,
+        events.filter((event) => event.event === 'search_zero_results').length,
       { timeout: 15_000 },
     )
     .toBe(1);
@@ -99,7 +115,7 @@ test('real modal emits private-safe installed SDK wire with settled keyboard-cli
       () =>
         events.filter(
           (event) =>
-            event.event === 'catalog_search_v2' &&
+            event.event === 'catalog_search' &&
             (event.properties.result_count ?? 0) > 0,
         ).length,
       { timeout: 15_000 },
@@ -109,8 +125,7 @@ test('real modal emits private-safe installed SDK wire with settled keyboard-cli
   await expect(page).toHaveURL(oopRoutePattern);
   await expect
     .poll(
-      () =>
-        events.filter((event) => event.event === 'result_clicked_v2').length,
+      () => events.filter((event) => event.event === 'result_clicked').length,
       { timeout: 15_000 },
     )
     .toBe(1);
@@ -133,10 +148,12 @@ test('real modal emits private-safe installed SDK wire with settled keyboard-cli
     expect(pageview.properties['$pathname']).toMatch(pathPattern);
     expect('$referrer' in pageview.properties).toBe(false);
   }
-  const searchEvents = events.filter((event) => event.event !== '$pageview');
-
+  expectWebVitalsOnlyMetrics(events);
+  const searchEvents = events.filter(
+    (event) => event.event !== '$pageview' && event.event !== '$web_vitals',
+  );
   const attempts = searchEvents.filter(
-    (event) => event.event === 'catalog_search_v2',
+    (event) => event.event === 'catalog_search',
   );
   expect(attempts).toHaveLength(2);
   const successful = required(
@@ -146,7 +163,7 @@ test('real modal emits private-safe installed SDK wire with settled keyboard-cli
     attempts.find((event) => event.properties.result_count === 0),
   );
   const click = required(
-    searchEvents.find((event) => event.event === 'result_clicked_v2'),
+    searchEvents.find((event) => event.event === 'result_clicked'),
   );
   expect(click.properties.search_id).toBe(successful.properties.search_id);
   expect(click.properties.search_pending).toBe(false);
@@ -157,7 +174,7 @@ test('real modal emits private-safe installed SDK wire with settled keyboard-cli
   expect(empty.properties.search_id).not.toBe(successful.properties.search_id);
   expect(
     required(
-      searchEvents.find((event) => event.event === 'search_zero_results_v2'),
+      searchEvents.find((event) => event.event === 'search_zero_results'),
     ).properties.search_id,
   ).toBe(empty.properties.search_id);
   for (const event of searchEvents) {
@@ -168,13 +185,13 @@ test('real modal emits private-safe installed SDK wire with settled keyboard-cli
       ),
     ).toEqual([]);
     expect([
-      'catalog_search_v2',
-      'search_results_updated_v2',
-      'search_zero_results_v2',
-      'result_clicked_v2',
+      'catalog_search',
+      'search_results_updated',
+      'search_zero_results',
+      'result_clicked',
     ]).toContain(event.event);
     expect(event.properties.token).toBe('phc_integration_test_only');
-    expect(event.properties.analytics_schema_version).toBe(2);
+    expect(event.properties.analytics_schema_version).toBe(3);
     expect(event.properties.service).toBe('recordings-listing');
     expect(event.properties.$process_person_profile).toBe(false);
     expect(event.properties).toMatchObject({
