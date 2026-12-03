@@ -31,6 +31,14 @@ const POSTHOG_HOST =
   // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- Empty string must also fall back.
   import.meta.env.VITE_POSTHOG_HOST?.trim() || 'https://eu.i.posthog.com';
 
+const loadWebVitals = async () => {
+  try {
+    await import('posthog-js/dist/web-vitals');
+  } catch {
+    /* Only web vitals are lost; the SDK and search events still work. */
+  }
+};
+
 export default {
   // eslint-disable-next-line max-lines-per-function -- Preserve the existing sidebar lifecycle during the migration.
   enhanceApp({ app, router }) {
@@ -58,8 +66,8 @@ export default {
           async () => {
             const [{ posthog }] = await Promise.all([
               import('posthog-js'),
-              // Bundled because external scripts are never loaded.
-              import('posthog-js/dist/web-vitals'),
+              // Bundled as external scripts are never loaded; failing only loses vitals.
+              loadWebVitals(),
             ]);
             return posthog;
           },
