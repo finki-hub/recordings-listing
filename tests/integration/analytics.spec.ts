@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { type BrowserContext, expect, type Page, test } from '@playwright/test';
 import { readdir, readFile } from 'node:fs/promises';
 
 import type { Transport, WireEvent } from '../wire-types.ts';
@@ -17,7 +17,19 @@ const mathRoutePattern = /matematika-1\.html$/u;
 const oopRoutePattern = /objektno-orientirano-programiranje\.html#/u;
 const pathPattern = /^\/courses\/[^?#]+\.html$/u;
 const uuidPattern = /^[0-9a-f-]{36}$/u;
+const versionPattern = /^\d+\.\d+\.\d+$/u;
 const analyticsEndpointPattern = /^http:\/\/127\.0\.0\.1:4188\/e\//u;
+
+const persistedNames = async (context: BrowserContext, page: Page) => {
+  const cookies = await context.cookies();
+  const stored = await page.evaluate(() => [
+    ...Object.keys(localStorage),
+    ...Object.keys(sessionStorage),
+  ]);
+  return [...cookies.map(({ name }) => name), ...stored].filter((name) =>
+    name.startsWith('ph_'),
+  );
+};
 
 test('real modal emits private-safe installed SDK wire with settled keyboard-click linkage', async ({
   context,
@@ -165,13 +177,21 @@ test('real modal emits private-safe installed SDK wire with settled keyboard-cli
     expect(event.properties.analytics_schema_version).toBe(2);
     expect(event.properties.service).toBe('recordings-listing');
     expect(event.properties.$process_person_profile).toBe(false);
+    expect(event.properties).toMatchObject({
+      $geoip_disable: true,
+      $lib: 'web',
+      $lib_version: expect.stringMatching(versionPattern),
+    });
     expect(event.properties.search_id).toMatch(uuidPattern);
     expect(Number.isSafeInteger(event.properties.result_count)).toBe(true);
     expect(event.properties.result_count).toBeGreaterThanOrEqual(0);
     const allowed = new Set([
       '$current_url',
       '$device_id',
+      '$geoip_disable',
       '$host',
+      '$lib',
+      '$lib_version',
       '$pathname',
       '$process_person_profile',
       '$session_id',
@@ -207,5 +227,7 @@ test('real modal emits private-safe installed SDK wire with settled keyboard-cli
       expect(wire).not.toContain(privateValue);
     }
   }
+  // Memory persistence: the SDK leaves no cookie or web storage behind.
+  expect(await persistedNames(context, page)).toEqual([]);
   expect(errors).toEqual([]);
 });
