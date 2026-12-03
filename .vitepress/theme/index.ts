@@ -26,7 +26,7 @@ import './style.css';
 const favoriteSectionSelector = '#favorites-section';
 const sidebarLinksSelector = '.VPSidebarItem a[href]';
 
-const POSTHOG_KEY = import.meta.env.VITE_POSTHOG_KEY;
+const POSTHOG_KEY = import.meta.env.VITE_POSTHOG_KEY?.trim();
 const POSTHOG_HOST =
   // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- Empty string must also fall back.
   import.meta.env.VITE_POSTHOG_HOST?.trim() || 'https://eu.i.posthog.com';
