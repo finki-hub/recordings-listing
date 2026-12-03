@@ -6,12 +6,14 @@ const buildRevisionPattern = /^[0-9a-f]{40}$/u;
 const versionPattern = /^\d+\.\d+\.\d+$/u;
 
 const UUID = uuidPattern;
+const WEB_VITALS = ['CLS', 'FCP', 'INP', 'LCP'];
 const EVENTS = new Set([
   '$pageview',
-  'catalog_search_v2',
-  'result_clicked_v2',
-  'search_results_updated_v2',
-  'search_zero_results_v2',
+  '$web_vitals',
+  'catalog_search',
+  'result_clicked',
+  'search_results_updated',
+  'search_zero_results',
 ]);
 const revision =
   typeof __APP_REVISION__ === 'undefined' ? undefined : __APP_REVISION__;
@@ -23,10 +25,10 @@ export type CaptureSearchEvent = (
 ) => void;
 
 export type SearchEventName =
-  | 'catalog_search_v2'
-  | 'result_clicked_v2'
-  | 'search_results_updated_v2'
-  | 'search_zero_results_v2';
+  | 'catalog_search'
+  | 'result_clicked'
+  | 'search_results_updated'
+  | 'search_zero_results';
 
 export type SearchProperties = {
   position?: number;
@@ -73,12 +75,31 @@ const copyCounts = (
 ) => {
   for (const field of [
     'result_count',
-    ...(event === 'result_clicked_v2' ? ['position'] : []),
+    ...(event === 'result_clicked' ? ['position'] : []),
   ]) {
     const value = input[field];
     if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0)
       properties[field] = value;
   }
+};
+
+// Only the metric values: the `_event` objects carry URLs and DOM targets.
+const copyWebVitals = (
+  input: Record<string, unknown>,
+  properties: Record<string, unknown>,
+) => {
+  let found = false;
+  for (const metric of WEB_VITALS) {
+    const key = `$web_vitals_${metric}_value`;
+    const value = input[key];
+    if (!(typeof value === 'number' && Number.isFinite(value) && value >= 0)) {
+      continue;
+    }
+
+    properties[key] = value;
+    found = true;
+  }
+  return found;
 };
 
 // Reduces the SDK's page URL to origin and pathname: no query, hash or credentials.
@@ -95,6 +116,27 @@ const pageProperties = (url: unknown): null | Record<string, string> => {
   } catch {
     return null;
   }
+};
+
+// Fields specific to each allowed event; false drops an event that lacks them.
+const copyEventFields = (
+  event: string,
+  input: Record<string, unknown>,
+  properties: Record<string, unknown>,
+) => {
+  if (event === '$pageview' || event === '$web_vitals') {
+    const page = pageProperties(input['$current_url']);
+    if (page === null) return false;
+    Object.assign(properties, page);
+    return event === '$pageview' || copyWebVitals(input, properties);
+  }
+  copyCounts(event, input, properties);
+  if (
+    event === 'result_clicked' &&
+    typeof input['search_pending'] === 'boolean'
+  )
+    properties['search_pending'] = input['search_pending'];
+  return true;
 };
 
 const ignoreCapture: CaptureSearchEvent = () => {};
@@ -117,7 +159,7 @@ export const analyticsConfig = (
       $geoip_disable: true,
       $lib: 'web',
       $process_person_profile: false,
-      analytics_schema_version: 2,
+      analytics_schema_version: 3,
       service: 'recordings-listing',
       token: key,
     };
@@ -127,18 +169,7 @@ export const analyticsConfig = (
       versionPattern.test(input['$lib_version'])
     )
       properties['$lib_version'] = input['$lib_version'];
-    const page =
-      event.event === '$pageview'
-        ? pageProperties(input['$current_url'])
-        : undefined;
-    if (page === null) return null;
-    Object.assign(properties, page);
-    if (event.event !== '$pageview') copyCounts(event.event, input, properties);
-    if (
-      event.event === 'result_clicked_v2' &&
-      typeof input['search_pending'] === 'boolean'
-    )
-      properties['search_pending'] = input['search_pending'];
+    if (!copyEventFields(event.event, input, properties)) return null;
     if (typeof revision === 'string' && buildRevisionPattern.test(revision))
       properties['app_revision'] = revision;
     const clean: {
@@ -161,7 +192,11 @@ export const analyticsConfig = (
   capture_heatmaps: false,
   capture_pageleave: false,
   capture_pageview: 'history_change' as const,
-  capture_performance: false,
+  capture_performance: {
+    network_timing: false,
+    web_vitals: true,
+    web_vitals_attribution: false,
+  },
   disable_capture_url_hashes: true,
   disable_conversations: true,
   disable_external_dependency_loading: true,
