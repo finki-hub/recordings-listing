@@ -15,6 +15,7 @@ const leadingSlashesPattern = /^\/+/u;
 const markdownExtensionPattern = /\.md$/iu;
 const coursePagePattern = /^courses\/semester-\d+\/(?!index\.md$)[^/]+\.md$/u;
 const indexHtmlPattern = /(?<=^|\/)index\.html$/u;
+const semesterPattern = /^courses\/semester-(?<number>\d+)\//u;
 const htmlExtensionPattern = /\.html$/u;
 
 const productionOrigin = 'https://recordings.finki-hub.com';
@@ -139,6 +140,42 @@ export const pageTitle = (
   return title && title !== t.title ? `${title} · ${t.title}` : t.title;
 };
 
+// Home > Semester N > Course, for course pages; nothing for other pages.
+const breadcrumbTags = (
+  relativePath: string,
+  title: string | undefined,
+  url: string,
+): HeadConfig[] => {
+  const language = languageFromPath(relativePath);
+  const route = stripLanguagePrefix(relativePath.replaceAll('\\', '/'));
+  const semester = semesterPattern.exec(route)?.groups?.['number'];
+  if (!title || !semester || !coursePagePattern.test(route)) return [];
+
+  const t = translations[language];
+  const items = [
+    [t.title, productionOrigin + localizedPath('/', language)],
+    [
+      t.semester.replace('{number}', () => semester),
+      productionOrigin +
+        localizedPath(`/courses/semester-${semester}/`, language),
+    ],
+    [title, url],
+  ];
+  const breadcrumbs = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: items.map(([name, item], index) => ({
+      '@type': 'ListItem',
+      item,
+      name,
+      position: index + 1,
+    })),
+  };
+  // `<` becomes its JSON escape, so the data cannot end the script element.
+  const json = JSON.stringify(breadcrumbs).replaceAll('<', () => '\\u003C');
+  return [['script', { type: 'application/ld+json' }, json]];
+};
+
 export const pageHeadTags = (
   relativePath: string,
   title?: string,
@@ -190,5 +227,6 @@ export const pageHeadTags = (
     ],
     ['link', { href: url, rel: 'canonical' }],
     ['meta', { content: url, property: 'og:url' }],
+    ...breadcrumbTags(relativePath, title, url),
   ];
 };
