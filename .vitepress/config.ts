@@ -3,7 +3,11 @@ import { generateSidebar } from 'vitepress-sidebar';
 
 import { type Language, localizedPath, translations } from './i18n.ts';
 import { renderSearchPage } from './localized-content.ts';
-import { addFrontmatterKeywords, pageHeadTags } from './site-audit.ts';
+import {
+  addFrontmatterKeywords,
+  pageDescription,
+  pageHeadTags,
+} from './site-audit.ts';
 import { resolveBuildRevision } from './theme/analytics.ts';
 
 const semesterHeadingPattern = /^Семестар (?<capture1>\d+)$/u;
@@ -56,6 +60,7 @@ const localeConfig = (language: Language) => {
           link: localizedPath('/introduction', language),
           text: t.nav.introduction,
         },
+        { link: 'https://finki-hub.com', text: t.brand },
       ],
       notFound: {
         linkLabel: t.theme.notFoundLinkLabel,
@@ -70,6 +75,7 @@ const localeConfig = (language: Language) => {
       ),
     },
     title: t.title,
+    titleTemplate: `:title · ${t.title}`,
   };
 };
 
@@ -117,17 +123,37 @@ export default defineConfig({
     [
       'meta',
       {
-        content: 'https://recordings.finki-hub.com/favicon-96x96.png',
+        content: 'https://recordings.finki-hub.com/og-image.png',
         property: 'og:image',
       },
     ],
-    ['meta', { content: 'summary', name: 'twitter:card' }],
+    ['meta', { content: '1200', property: 'og:image:width' }],
+    ['meta', { content: '630', property: 'og:image:height' }],
+    ['meta', { content: 'summary_large_image', name: 'twitter:card' }],
     [
       'meta',
       {
-        content: 'https://recordings.finki-hub.com/favicon-96x96.png',
+        content: 'https://recordings.finki-hub.com/og-image.png',
         name: 'twitter:image',
       },
+    ],
+    [
+      'script',
+      { type: 'application/ld+json' },
+      JSON.stringify({
+        '@context': 'https://schema.org',
+        '@type': 'WebSite',
+        alternateName: 'FINKI Hub / Recordings',
+        inLanguage: 'mk',
+        name: translations.mk.title,
+        publisher: {
+          '@id': 'https://finki-hub.com/#organization',
+          '@type': 'Organization',
+          name: translations.mk.brand,
+          url: 'https://finki-hub.com/',
+        },
+        url: 'https://recordings.finki-hub.com/',
+      }),
     ],
   ],
   lang: 'mk',
@@ -138,6 +164,7 @@ export default defineConfig({
     tr: localeConfig('tr'),
   },
   markdown: { config: addFrontmatterKeywords },
+  sitemap: { hostname: 'https://recordings.finki-hub.com' },
   srcExclude: ['README.md'],
   themeConfig: {
     docFooter: { next: false, prev: false },
@@ -165,8 +192,14 @@ export default defineConfig({
     const head = pageData.frontmatter['head'] as HeadConfig[] | undefined;
     pageData.frontmatter['head'] = [
       ...(head ?? []),
-      ...pageHeadTags(pageData.relativePath),
+      ...pageHeadTags(pageData.relativePath, pageData.title),
     ];
+    // A page without a title of its own (the home pages) shows the site title once.
+    if (!pageData.title) pageData.titleTemplate = false;
+    pageData.description ||= pageDescription(
+      pageData.relativePath,
+      pageData.title,
+    );
   },
   vite: {
     define: {

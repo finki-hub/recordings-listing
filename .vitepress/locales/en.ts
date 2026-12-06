@@ -2,6 +2,7 @@ import type { Translations } from '../i18n.ts';
 
 export const en = {
   brand: 'FINKI Hub',
+  coursePage: 'Lecture and exercise recordings for {course} at FINKI.',
   courses: 'Courses',
   description: 'A collection of course recordings from FINKI',
   favorites: {

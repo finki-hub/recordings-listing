@@ -13,6 +13,7 @@ import { shouldShowLearnifyCallout } from './theme/learnify-callout.ts';
 const permalinkPattern = /^Permalink to “(?<capture1>.*)”$/u;
 const leadingSlashesPattern = /^\/+/u;
 const markdownExtensionPattern = /\.md$/iu;
+const coursePagePattern = /^courses\/semester-\d+\/(?!index\.md$)[^/]+\.md$/u;
 
 const productionOrigin = 'https://recordings.finki-hub.com';
 
@@ -78,7 +79,32 @@ export const addFrontmatterKeywords = (md: MarkdownRenderer) => {
   });
 };
 
-export const pageHeadTags = (relativePath: string): HeadConfig[] => {
+// A course page describes its own recordings; other pages use the site's text.
+export const pageDescription = (
+  relativePath: string,
+  title: string | undefined,
+): string => {
+  const language = languageFromPath(relativePath);
+  const t = translations[language];
+  const route = stripLanguagePrefix(relativePath.replaceAll('\\', '/'));
+  return title && coursePagePattern.test(route)
+    ? t.coursePage.replace('{course}', () => title)
+    : t.description;
+};
+
+// Social titles match the document title: `Page · Site`, or the site alone.
+export const pageTitle = (
+  relativePath: string,
+  title: string | undefined,
+): string => {
+  const t = translations[languageFromPath(relativePath)];
+  return title && title !== t.title ? `${title} · ${t.title}` : t.title;
+};
+
+export const pageHeadTags = (
+  relativePath: string,
+  title?: string,
+): HeadConfig[] => {
   const route = relativePath
     .replaceAll('\\', '/')
     .replace(leadingSlashesPattern, '')
@@ -92,10 +118,13 @@ export const pageHeadTags = (relativePath: string): HeadConfig[] => {
 
   const language = languageFromPath(relativePath);
   const t = translations[language];
+  const socialTitle = pageTitle(relativePath, title);
+  const description = pageDescription(relativePath, title);
   return [
     ['meta', { content: t.brand, name: 'author' }],
-    ['meta', { content: t.title, property: 'og:title' }],
-    ['meta', { content: t.description, property: 'og:description' }],
+    ['meta', { content: t.brand, property: 'og:site_name' }],
+    ['meta', { content: socialTitle, property: 'og:title' }],
+    ['meta', { content: description, property: 'og:description' }],
     [
       'meta',
       {
@@ -103,8 +132,8 @@ export const pageHeadTags = (relativePath: string): HeadConfig[] => {
         property: 'og:locale',
       },
     ],
-    ['meta', { content: t.title, name: 'twitter:title' }],
-    ['meta', { content: t.description, name: 'twitter:description' }],
+    ['meta', { content: socialTitle, name: 'twitter:title' }],
+    ['meta', { content: description, name: 'twitter:description' }],
     ...Object.keys(translations)
       .filter(isLanguage)
       .map((code): HeadConfig => [
@@ -115,6 +144,14 @@ export const pageHeadTags = (relativePath: string): HeadConfig[] => {
           rel: 'alternate',
         },
       ]),
+    [
+      'link',
+      {
+        href: productionOrigin + localizedPath(alternateRoute, 'mk'),
+        hreflang: 'x-default',
+        rel: 'alternate',
+      },
+    ],
     ['link', { href: url, rel: 'canonical' }],
     ['meta', { content: url, property: 'og:url' }],
   ];

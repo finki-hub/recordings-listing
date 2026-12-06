@@ -1,0 +1,9 @@
+# Only the canonical host is indexed; preview and alias hosts serve the same pages.
+https://:project.pages.dev/*
+  X-Robots-Tag: noindex
+
+https://:version.:project.pages.dev/*
+  X-Robots-Tag: noindex
+
+https://snimki.finki-hub.com/*
+  X-Robots-Tag: noindex

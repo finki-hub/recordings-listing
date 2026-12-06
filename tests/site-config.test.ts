@@ -4,8 +4,10 @@ import { resolve } from 'node:path';
 import test from 'node:test';
 import { createMarkdownRenderer } from 'vitepress';
 
+import { translations } from '../.vitepress/i18n.ts';
 import {
   addFrontmatterKeywords,
+  pageDescription,
   pageHeadTags,
 } from '../.vitepress/site-audit.ts';
 import viteConfig from '../vite.config.ts';
@@ -142,4 +144,22 @@ test('representative aliases belong to their course search sections, not Notes',
 
 test('Vite dev server keeps the default allowed-host checks', () => {
   assert.equal(viteConfig.server?.allowedHosts, undefined);
+});
+
+test('course pages get their own social title and description', () => {
+  const tags = pageHeadTags(
+    'courses/semester-1/matematika-1.md',
+    'Математика 1',
+  );
+  const content = (property: string) =>
+    tags.find(([, attrs]) => attrs['property'] === property)?.[1]['content'];
+  assert.equal(content('og:title'), 'Математика 1 · ФИНКИ Хаб / Снимки');
+  assert.equal(
+    content('og:description'),
+    'Снимки од предавања и вежби по предметот Математика 1 на ФИНКИ.',
+  );
+  assert.equal(
+    pageDescription('courses/semester-1/index.md', 'Семестар 1'),
+    translations.mk.description,
+  );
 });
