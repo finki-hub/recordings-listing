@@ -14,8 +14,46 @@ const permalinkPattern = /^Permalink to “(?<capture1>.*)”$/u;
 const leadingSlashesPattern = /^\/+/u;
 const markdownExtensionPattern = /\.md$/iu;
 const coursePagePattern = /^courses\/semester-\d+\/(?!index\.md$)[^/]+\.md$/u;
+const indexHtmlPattern = /(?<=^|\/)index\.html$/u;
+const htmlExtensionPattern = /\.html$/u;
 
 const productionOrigin = 'https://recordings.finki-hub.com';
+
+// Cloudflare Pages answers `/page.html` and `/dir/index.html` with a redirect to
+// `/page` and `/dir/`, so published URLs use those forms.
+export const cleanUrl = (url: string): string =>
+  url.replace(indexHtmlPattern, '').replace(htmlExtensionPattern, '');
+
+type SitemapLink = {
+  hreflang?: string;
+  lang: string;
+  url: string;
+};
+
+// Sitemap entries use the same URLs and language alternates as the page heads.
+export const cleanSitemapItems = <
+  T extends { links?: SitemapLink[]; url: string },
+>(
+  items: T[],
+): T[] =>
+  items.map((item) => {
+    const links = item.links?.map((link) => ({
+      ...link,
+      url: cleanUrl(link.url),
+    }));
+    const fallback = links?.find((link) => link.lang === 'mk');
+    return {
+      ...item,
+      links:
+        links && fallback
+          ? [
+              ...links,
+              { ...fallback, hreflang: 'x-default', lang: 'x-default' },
+            ]
+          : links,
+      url: cleanUrl(item.url),
+    };
+  });
 
 export const addFrontmatterKeywords = (md: MarkdownRenderer) => {
   md.core.ruler.push('localized-permalink-labels', (state) => {
@@ -109,9 +147,7 @@ export const pageHeadTags = (
     .replaceAll('\\', '/')
     .replace(leadingSlashesPattern, '')
     .replace(markdownExtensionPattern, '.html');
-  const canonicalRoute = stripLanguagePrefix(route);
-  const alternateRoute =
-    canonicalRoute === 'index.html' ? '/' : `/${canonicalRoute}`;
+  const alternateRoute = `/${cleanUrl(stripLanguagePrefix(route))}`;
   const url =
     productionOrigin +
     localizedPath(alternateRoute, languageFromPath(relativePath));

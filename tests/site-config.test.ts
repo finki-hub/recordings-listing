@@ -7,6 +7,7 @@ import { createMarkdownRenderer } from 'vitepress';
 import { translations } from '../.vitepress/i18n.ts';
 import {
   addFrontmatterKeywords,
+  cleanSitemapItems,
   pageDescription,
   pageHeadTags,
 } from '../.vitepress/site-audit.ts';
@@ -19,14 +20,14 @@ const hiddenAliasesPattern = /<div style="display:none">[\s\S]*?<\/div>/u;
 
 const origin = 'https://recordings.finki-hub.com';
 
-test('page head metadata follows generated .html routes without duplicate canonical or og:url tags', () => {
+test('page head metadata uses the clean URLs Pages serves, without duplicate canonical or og:url tags', () => {
   const pages = [
     ['index.md', `${origin}/`],
     [
       'courses/semester-1/strukturno-programiranje.md',
-      `${origin}/courses/semester-1/strukturno-programiranje.html`,
+      `${origin}/courses/semester-1/strukturno-programiranje`,
     ],
-    ['courses/semester-1/index.md', `${origin}/courses/semester-1/index.html`],
+    ['courses/semester-1/index.md', `${origin}/courses/semester-1/`],
   ] as const;
 
   for (const [relativePath, expectedUrl] of pages) {
@@ -43,6 +44,32 @@ test('page head metadata follows generated .html routes without duplicate canoni
     assert.equal(ogUrls.length, 1, `${relativePath} has one og:url`);
     assert.equal(at(ogUrls, 0)[1]['content'], expectedUrl);
   }
+});
+
+test('sitemap entries use clean URLs and an x-default alternate', () => {
+  const [item] = cleanSitemapItems([
+    {
+      links: [
+        { lang: 'mk', url: 'courses/semester-1/index.html' },
+        { lang: 'en', url: 'en/courses/semester-1/index.html' },
+      ],
+      url: 'en/courses/semester-1/index.html',
+    },
+    { url: 'introduction.html' },
+  ]);
+  assert.deepEqual(item, {
+    links: [
+      { lang: 'mk', url: 'courses/semester-1/' },
+      { lang: 'en', url: 'en/courses/semester-1/' },
+      { hreflang: 'x-default', lang: 'x-default', url: 'courses/semester-1/' },
+    ],
+    url: 'en/courses/semester-1/',
+  });
+  assert.equal(
+    cleanSitemapItems([{ url: 'courses/semester-1/matematika-1.html' }])[0]
+      ?.url,
+    'courses/semester-1/matematika-1',
+  );
 });
 
 test('hidden frontmatter aliases are inserted after the page H1 and before later headings', async () => {

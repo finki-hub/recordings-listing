@@ -5,6 +5,7 @@ import { type Language, localizedPath, translations } from './i18n.ts';
 import { renderSearchPage } from './localized-content.ts';
 import {
   addFrontmatterKeywords,
+  cleanSitemapItems,
   pageDescription,
   pageHeadTags,
 } from './site-audit.ts';
@@ -164,7 +165,10 @@ export default defineConfig({
     tr: localeConfig('tr'),
   },
   markdown: { config: addFrontmatterKeywords },
-  sitemap: { hostname: 'https://recordings.finki-hub.com' },
+  sitemap: {
+    hostname: 'https://recordings.finki-hub.com',
+    transformItems: cleanSitemapItems,
+  },
   srcExclude: ['README.md'],
   themeConfig: {
     docFooter: { next: false, prev: false },

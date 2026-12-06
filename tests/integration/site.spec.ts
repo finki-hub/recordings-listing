@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 
+import { cleanUrl } from '../../.vitepress/site-audit.ts';
 import { learnifyCoursePages } from '../../.vitepress/theme/learnify-callout.ts';
 import { required } from '../helpers.ts';
 import {
@@ -60,8 +61,8 @@ test('built HTML has unique route-specific metadata and eligible Learnify markup
       const ogUrl = page.locator('head meta[property="og:url"]');
       await expect(canonical).toHaveCount(1);
       await expect(ogUrl).toHaveCount(1);
-      await expect(canonical).toHaveAttribute('href', origin + route);
-      await expect(ogUrl).toHaveAttribute('content', origin + route);
+      await expect(canonical).toHaveAttribute('href', origin + cleanUrl(route));
+      await expect(ogUrl).toHaveAttribute('content', origin + cleanUrl(route));
       await expect(page.locator(calloutSelector)).toHaveCount(callout ? 1 : 0);
       if (callout) await expectCalloutAfterTitle(page);
     }
