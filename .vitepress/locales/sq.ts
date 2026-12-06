@@ -2,6 +2,8 @@ import type { Translations } from '../i18n.ts';
 
 export const sq = {
   brand: 'FINKI Hub',
+  coursePage:
+    'Regjistrime të ligjëratave dhe ushtrimeve për {course} në FINKI.',
   courses: 'Lëndët',
   description: 'Koleksion regjistrimesh nga lëndët e FINKI-t',
   favorites: {

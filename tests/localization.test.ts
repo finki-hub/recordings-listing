@@ -281,7 +281,8 @@ test('localized metadata points to all language versions and locale home canonic
       tags.filter(
         ([tag, attrs]) => tag === 'link' && attrs['rel'] === 'alternate',
       ).length,
-      4,
+      // One per language, plus x-default.
+      5,
     );
     assert.equal(
       tags.find(([, attrs]) => attrs['property'] === 'og:title')?.[1][

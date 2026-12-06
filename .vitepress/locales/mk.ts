@@ -1,5 +1,6 @@
 export const mk = {
   brand: 'ФИНКИ Хаб',
+  coursePage: 'Снимки од предавања и вежби по предметот {course} на ФИНКИ.',
   courses: 'Предмети',
   description: 'Колекција од снимки од предмети на ФИНКИ',
   favorites: {

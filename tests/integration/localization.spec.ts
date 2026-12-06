@@ -5,6 +5,7 @@ import {
   languageNames,
   translations,
 } from '../../.vitepress/i18n.ts';
+import { cleanUrl } from '../../.vitepress/site-audit.ts';
 import {
   collectErrors,
   favoriteStar,
@@ -53,9 +54,10 @@ test('built language pages translate headings and metadata while keeping recordi
       );
       await expect(page.locator('head link[rel="canonical"]')).toHaveAttribute(
         'href',
-        `https://recordings.finki-hub.com${route}`,
+        `https://recordings.finki-hub.com${cleanUrl(route)}`,
       );
-      await expect(page.locator('head link[rel="alternate"]')).toHaveCount(4);
+      // One per language, plus x-default.
+      await expect(page.locator('head link[rel="alternate"]')).toHaveCount(5);
       const content = await page
         .locator('.vp-doc')
         .first()
@@ -119,7 +121,7 @@ test('switching languages preserves course sections and legacy favorites, and se
     ).toBe(language);
     await expect(page.locator('meta[property="og:title"]')).toHaveAttribute(
       'content',
-      t.title,
+      await page.title(),
     );
     await expect(page.locator('meta[name="author"]')).toHaveAttribute(
       'content',
@@ -127,7 +129,7 @@ test('switching languages preserves course sections and legacy favorites, and se
     );
     await expect(page.locator('head link[rel="canonical"]')).toHaveAttribute(
       'href',
-      `https://recordings.finki-hub.com${prefix(language) + sp}`,
+      `https://recordings.finki-hub.com${cleanUrl(prefix(language) + sp)}`,
     );
     await expect(page.getByRole('combobox')).toBeFocused();
     expect(
