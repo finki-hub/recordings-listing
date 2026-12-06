@@ -190,3 +190,48 @@ test('course pages get their own social title and description', () => {
     translations.mk.description,
   );
 });
+
+const breadcrumbs = (relativePath: string, title?: string) =>
+  pageHeadTags(relativePath, title)
+    .filter(([tag]) => tag === 'script')
+    .map((tag) => JSON.parse(String(tag[2])) as unknown);
+
+test('course pages carry Home > Semester > Course breadcrumbs in their language', () => {
+  assert.deepEqual(
+    breadcrumbs(
+      'en/courses/semester-2/objektno-orientirano-programiranje.md',
+      'Object-oriented programming',
+    ),
+    [
+      {
+        '@context': 'https://schema.org',
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          {
+            '@type': 'ListItem',
+            item: `${origin}/en/`,
+            name: translations.en.title,
+            position: 1,
+          },
+          {
+            '@type': 'ListItem',
+            item: `${origin}/en/courses/semester-2/`,
+            name: 'Semester 2',
+            position: 2,
+          },
+          {
+            '@type': 'ListItem',
+            item: `${origin}/en/courses/semester-2/objektno-orientirano-programiranje`,
+            name: 'Object-oriented programming',
+            position: 3,
+          },
+        ],
+      },
+    ],
+  );
+  assert.deepEqual(
+    breadcrumbs('courses/semester-1/index.md', 'Семестар 1'),
+    [],
+  );
+  assert.deepEqual(breadcrumbs('introduction.md', 'Вовед'), []);
+});
