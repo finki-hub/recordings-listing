@@ -115,9 +115,12 @@ export const localizeMarkdown = (
     .split('\n')
     .map((line, index) => {
       const heading = translatedHeadingPattern.exec(line);
+      const level = heading?.at(1);
       const title = heading?.at(2);
-      if (title && heading && headings.has(title)) {
-        return `${heading.at(1)} ${headings.get(title)} {#${headingIds.get(index)}}`;
+      const translated = title === undefined ? undefined : headings.get(title);
+      const id = headingIds.get(index);
+      if (level && translated !== undefined && id !== undefined) {
+        return `${level} ${translated} {#${id}}`;
       }
       if (line === 'title: Вовед')
         return `title: ${JSON.stringify(t.nav.introduction)}`;
@@ -129,9 +132,8 @@ export const localizeMarkdown = (
       if (line === `::: tip ${mk.introduction.startTitle}`)
         return `::: tip ${t.introduction.startTitle}`;
       if (line === `- **${mk.notes.none}**`) return `- **${t.notes.none}**`;
-      return line.startsWith('- ') && prose.has(line.slice(2))
-        ? `- ${prose.get(line.slice(2))}`
-        : (prose.get(line) ?? line);
+      const item = line.startsWith('- ') ? prose.get(line.slice(2)) : undefined;
+      return item === undefined ? (prose.get(line) ?? line) : `- ${item}`;
     })
     .join('\n');
 };

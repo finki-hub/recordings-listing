@@ -138,7 +138,7 @@ test('Learnify reacts to SPA routes and real search aliases target course headin
     const headingId = await page.locator('.vp-doc h1').getAttribute('id');
     expect(
       decodeURIComponent(new URL(required(href), 'http://127.0.0.1:4187').hash),
-    ).toBe(`#${headingId}`);
+    ).toBe(`#${required(headingId)}`);
     await expect(page.locator('.VPLocalSearchBox')).toHaveCount(0);
   }
 });
