@@ -3,6 +3,7 @@ import { generateSidebar } from 'vitepress-sidebar';
 
 import { type Language, localizedPath, translations } from './i18n.ts';
 import { renderSearchPage } from './localized-content.ts';
+import { writeRecordingsIndex } from './recordings-index.ts';
 import {
   addFrontmatterKeywords,
   cleanSitemapItems,
@@ -81,6 +82,9 @@ const localeConfig = (language: Language) => {
 };
 
 export default defineConfig({
+  async buildEnd(siteConfig) {
+    await writeRecordingsIndex(siteConfig.srcDir, siteConfig.outDir);
+  },
   description: translations.mk.description,
   head: [
     // Google Fonts (Inter + JetBrains Mono)
