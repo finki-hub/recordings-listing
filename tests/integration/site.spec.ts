@@ -78,6 +78,27 @@ test('built HTML has unique route-specific metadata and eligible Learnify markup
   }
 });
 
+test('the course footer spans both sidebars and its links receive clicks', async ({
+  context,
+  page,
+}) => {
+  await isolateNetwork(context);
+  await page.setViewportSize({ height: 800, width: 1_280 });
+  await page.goto(sp);
+  const footer = page.locator('#hub-footer');
+  await footer.scrollIntoViewIfNeeded();
+  await expect(page.locator('.VPSidebar')).toBeVisible();
+  await expect(page.locator('.VPDoc .aside-container')).toBeVisible();
+  expect(required(await footer.boundingBox()).x).toBe(0);
+
+  for (const name of ['GitHub', 'Discord']) {
+    await footer.getByRole('link', { name }).click({ trial: true });
+  }
+  const lastCourse = page.locator('.VPSidebar a').last();
+  await lastCourse.scrollIntoViewIfNeeded();
+  await lastCourse.click({ trial: true });
+});
+
 test('Learnify reacts to SPA routes and real search aliases target course headings, not Notes', async ({
   context,
   page,

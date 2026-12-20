@@ -262,15 +262,6 @@ a:focus-visible {
   }
 }
 
-@media (min-width: 60rem) {
-  :global(.VPContent.has-sidebar ~ #hub-footer) {
-    margin-inline-start: calc(
-      var(--vp-sidebar-width) +
-        max(0px, (100% - var(--vp-layout-max-width)) / 2)
-    );
-  }
-}
-
 @media print {
   footer {
     display: none;

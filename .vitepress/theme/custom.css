@@ -5,6 +5,32 @@
   --vp-sidebar-width: 350px;
 }
 
+/* Course pages have fixed navigation on both sides of the article. */
+@media (min-width: 60rem) {
+  .VPContent.has-sidebar ~ #hub-footer {
+    position: relative;
+    z-index: var(--vp-z-index-sidebar);
+    margin-top: 0;
+  }
+
+  .VPContent.has-sidebar ~ #hub-footer .inner {
+    max-width: var(--vp-layout-max-width);
+    padding-inline: 2rem;
+  }
+
+  .VPDoc.has-sidebar .content {
+    padding-bottom: 4rem;
+  }
+
+  /* Leave enough scroll room to bring the last link above the footer,
+     including when the platform links wrap onto a second row. */
+  .Layout .VPSidebar,
+  .VPDoc.has-sidebar .aside-container {
+    padding-bottom: 12rem;
+    scroll-padding-bottom: 12rem;
+  }
+}
+
 /* ── Fonts (Inter + JetBrains Mono) ───────────────────── */
 :root {
   --vp-font-family-base: 'Inter', ui-sans-serif, system-ui, sans-serif;
