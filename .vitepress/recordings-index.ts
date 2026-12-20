@@ -10,7 +10,9 @@ const origin = 'https://recordings.finki-hub.com';
 const collator = new Intl.Collator('en');
 const extraSections = new Set(['Белешки', 'Дополнителна содржина']);
 
+const frontmatterPattern = /^---\n(?<frontmatter>[\s\S]*?)\n---/u;
 const titlePattern = /^title:(?<title>.+)$/mu;
+const quotesPattern = /^(?<quote>["'])(?<text>.*)\k<quote>$/u;
 const anchorPattern = /\{#[^}]*\}$/u;
 const recordingPattern = /^\d+\.\s+\[(?<label>[^\]]*)\]\(https?:\/\/[^)]+\)/u;
 const linkPattern = /\]\(https?:\/\/[^)]+\)/gu;
@@ -110,7 +112,12 @@ export const parseCoursePage = (
   markdown: string,
   relativePath: string,
 ): CourseRecordings | undefined => {
-  const course = titlePattern.exec(markdown)?.groups?.['title']?.trim();
+  const frontmatter =
+    frontmatterPattern.exec(markdown.replaceAll('\r\n', '\n'))?.groups?.[
+      'frontmatter'
+    ] ?? '';
+  const title = titlePattern.exec(frontmatter)?.groups?.['title']?.trim();
+  const course = title?.replace(quotesPattern, '$<text>');
   if (!course) return undefined;
 
   const state: PageState = {

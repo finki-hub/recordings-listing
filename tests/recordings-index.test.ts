@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import test from 'node:test';
 
@@ -62,12 +63,26 @@ void test('summarises a course page by section, teacher and dates', () => {
   );
 });
 
+void test('reads a quoted title from the frontmatter only', () => {
+  const quoted = '---\ntitle: "Веб: програмирање"\n---\n\ntitle: other\n';
+  assert.equal(
+    parseCoursePage(quoted, 'courses/semester-5/veb.md')?.course,
+    'Веб: програмирање',
+  );
+});
+
 void test('indexes every course page in the repository', async () => {
   const courses = await buildRecordingsIndex(
     resolve(import.meta.dirname, '..'),
   );
 
-  assert.ok(courses.length > 50);
+  const entries = await readdir(resolve(import.meta.dirname, '../courses'), {
+    recursive: true,
+  });
+  const pages = entries.filter(
+    (entry) => entry.endsWith('.md') && !entry.endsWith('index.md'),
+  );
+  assert.equal(courses.length, pages.length);
   assert.ok(courses.every((course) => course.url.startsWith('https://')));
   assert.ok(
     courses.some((course) => course.course === 'Дискретни структури 1'),
