@@ -52,7 +52,6 @@ const localeConfig = (language: Language) => {
     lang: language,
     themeConfig: {
       ...t.theme,
-      footer: { message: t.footer },
       langMenuLabel: t.language,
       mobileMenuLabel: t.theme.navMenuLabel,
       nav: [

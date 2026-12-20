@@ -8,6 +8,7 @@ import {
   readLanguagePreference,
   saveLanguagePreference,
 } from '../i18n.ts';
+import HubFooter from './components/HubFooter.vue';
 import LanguageSelect from './components/LanguageSelect.vue';
 import { useLanguage } from './composables/useLanguage';
 
@@ -29,6 +30,10 @@ onMounted(() => {
 
 <template>
   <DefaultTheme.Layout>
+    <template #home-features-after>
+      <p class="recordings-notice">{{ t.footer }}</p>
+    </template>
+    <template #layout-bottom><HubFooter /></template>
     <template #nav-bar-content-after><LanguageSelect /></template>
     <template #sidebar-nav-before>
       <span
@@ -39,3 +44,14 @@ onMounted(() => {
     </template>
   </DefaultTheme.Layout>
 </template>
+
+<style scoped>
+.recordings-notice {
+  max-width: 70rem;
+  margin: 2rem auto 0;
+  padding-inline: 1.5rem;
+  text-align: center;
+  color: var(--vp-c-text-2);
+  font-size: 0.875rem;
+}
+</style>
