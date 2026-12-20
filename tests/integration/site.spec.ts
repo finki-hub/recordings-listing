@@ -78,25 +78,23 @@ test('built HTML has unique route-specific metadata and eligible Learnify markup
   }
 });
 
-test('the course footer spans both sidebars and its links receive clicks', async ({
+test('only localized homepages show the Hub footer', async ({
   context,
   page,
 }) => {
   await isolateNetwork(context);
-  await page.setViewportSize({ height: 800, width: 1_280 });
-  await page.goto(sp);
   const footer = page.locator('#hub-footer');
-  await footer.scrollIntoViewIfNeeded();
-  await expect(page.locator('.VPSidebar')).toBeVisible();
-  await expect(page.locator('.VPDoc .aside-container')).toBeVisible();
-  expect(required(await footer.boundingBox()).x).toBe(0);
-
-  for (const name of ['GitHub', 'Discord']) {
-    await footer.getByRole('link', { name }).click({ trial: true });
+  for (const home of ['/', '/en/', '/sq/', '/tr/']) {
+    await page.goto(home);
+    await expect(footer).toBeVisible();
+    await page.locator('.VPHero a.brand').click();
+    await expect(page.locator('.VPDoc')).toBeVisible();
+    await expect(footer).toHaveCount(0);
+    await page.goBack();
+    await expect(footer).toBeVisible();
   }
-  const lastCourse = page.locator('.VPSidebar a').last();
-  await lastCourse.scrollIntoViewIfNeeded();
-  await lastCourse.click({ trial: true });
+  await page.goto(sp);
+  await expect(footer).toHaveCount(0);
 });
 
 test('Learnify reacts to SPA routes and real search aliases target course headings, not Notes', async ({

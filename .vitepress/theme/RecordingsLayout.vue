@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useRouter } from 'vitepress';
+import { useData, useRouter } from 'vitepress';
 import DefaultTheme from 'vitepress/theme';
 import { onMounted } from 'vue';
 
@@ -13,6 +13,7 @@ import LanguageSelect from './components/LanguageSelect.vue';
 import { useLanguage } from './composables/useLanguage';
 
 const router = useRouter();
+const { frontmatter } = useData();
 const { language, t } = useLanguage();
 onMounted(() => {
   const preferred = readLanguagePreference();
@@ -33,7 +34,9 @@ onMounted(() => {
     <template #home-features-after>
       <p class="recordings-notice">{{ t.footer }}</p>
     </template>
-    <template #layout-bottom><HubFooter /></template>
+    <template #layout-bottom>
+      <HubFooter v-if="frontmatter.layout === 'home'" />
+    </template>
     <template #nav-bar-content-after><LanguageSelect /></template>
     <template #sidebar-nav-before>
       <span
