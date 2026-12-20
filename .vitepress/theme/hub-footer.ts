@@ -19,7 +19,7 @@ export const hubFooter = {
     home: 'ФИНКИ Хаб',
     otherPlatforms: 'Други платформи',
     platforms: {
-      chat: 'Чет',
+      chat: 'Чат',
       courses: 'Предмети',
       payments: 'Уплатници',
       shell: 'Школка',

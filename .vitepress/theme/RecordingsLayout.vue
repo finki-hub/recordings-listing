@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useData, useRouter } from 'vitepress';
 import DefaultTheme from 'vitepress/theme';
-import { onMounted } from 'vue';
+import { computed, onMounted } from 'vue';
 
 import {
   localizedPath,
@@ -14,6 +14,7 @@ import { useLanguage } from './composables/useLanguage';
 
 const router = useRouter();
 const { frontmatter } = useData();
+const isHome = computed(() => frontmatter.value['layout'] === 'home');
 const { language, t } = useLanguage();
 onMounted(() => {
   const preferred = readLanguagePreference();
@@ -35,7 +36,7 @@ onMounted(() => {
       <p class="recordings-notice">{{ t.footer }}</p>
     </template>
     <template #layout-bottom>
-      <HubFooter v-if="frontmatter.layout === 'home'" />
+      <HubFooter v-if="isHome" />
     </template>
     <template #nav-bar-content-after><LanguageSelect /></template>
     <template #sidebar-nav-before>
