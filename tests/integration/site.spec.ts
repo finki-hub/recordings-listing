@@ -78,6 +78,25 @@ test('built HTML has unique route-specific metadata and eligible Learnify markup
   }
 });
 
+test('only localized homepages show the Hub footer', async ({
+  context,
+  page,
+}) => {
+  await isolateNetwork(context);
+  const footer = page.locator('#hub-footer');
+  for (const home of ['/', '/en/', '/sq/', '/tr/']) {
+    await page.goto(home);
+    await expect(footer).toBeVisible();
+    await page.locator('.VPHero a.brand').click();
+    await expect(page.locator('.VPDoc')).toBeVisible();
+    await expect(footer).toHaveCount(0);
+    await page.goBack();
+    await expect(footer).toBeVisible();
+  }
+  await page.goto(sp);
+  await expect(footer).toHaveCount(0);
+});
+
 test('Learnify reacts to SPA routes and real search aliases target course headings, not Notes', async ({
   context,
   page,
