@@ -21,7 +21,7 @@
     "vue-tsc": "^3.4.3"
   },
   "engines": {
-    "node": ">=24.0.0"
+    "node": ">=26.0.0"
   },
   "license": "MIT",
   "name": "finki-hub-recordings-listing",
