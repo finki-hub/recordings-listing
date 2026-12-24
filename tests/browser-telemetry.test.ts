@@ -11,14 +11,28 @@ import {
 const ORIGIN = 'https://app.finki-hub.com';
 const FILE = `${ORIGIN}/assets/index-B1c2D3e4.js`;
 
-const errorWith = (stack: string) => {
-  const error = new Error('secret');
+const errorWith = (stack: string, message = 'secret') => {
+  const error = new Error(message);
   Object.defineProperties(error, {
     name: { value: 'TypeError' },
     stack: { value: stack },
   });
   return error;
 };
+
+const framesOf = (event: unknown) =>
+  (
+    event as {
+      $exception_list: Array<{
+        stacktrace: { frames: Array<Record<string, unknown>> };
+      }>;
+    }
+  ).$exception_list[0]?.stacktrace.frames.map((frame) => [
+    frame['function'],
+    frame['filename'],
+    frame['lineno'],
+    frame['colno'],
+  ]);
 
 const observe = () => {
   const events: Array<Record<string, unknown>> = [];
@@ -27,7 +41,6 @@ const observe = () => {
     (event, properties) => {
       events.push({ event, ...properties });
     },
-    'app',
     {
       origin: ORIGIN,
       source: {
@@ -145,13 +158,64 @@ describe('observeErrors', () => {
     ]);
   });
 
-  it('sends one event per fingerprint, ten per page load, until stopped', () => {
-    const { events, fail, listeners, stop } = observe();
-    for (let index = 0; index < 20; index += 1) {
-      const stack = `Error: x\n    at f${String(index)} (${FILE}:1:2)`;
-      fail(errorWith(stack));
-      fail(errorWith(stack));
+  it('keeps frames that contain the message', () => {
+    const { events, fail } = observe();
+    const stack = `httpSave@${FILE}:1:20\nrun@${FILE}:5:6`;
+    for (const message of ['assets', 'httpSave', FILE]) {
+      const { events: own, fail: failOwn } = observe();
+      failOwn(errorWith(stack, message));
+      assert.deepEqual(framesOf(own[0]), [
+        ['run', FILE, 5, 6],
+        ['httpSave', FILE, 1, 20],
+      ]);
     }
+    fail(errorWith(`TypeError: a\n    at httpRequest (${FILE}:1:2)`, 'a'));
+
+    assert.deepEqual(framesOf(events[0]), [['httpRequest', FILE, 1, 2]]);
+  });
+
+  it('never reads a frame from the message', () => {
+    const { events, fail } = observe();
+    const message = `a\n    at secret (${FILE}:1:2)`;
+    fail(errorWith(`Error: ${message}\n    at f (${FILE}:3:4)`, message));
+
+    assert.deepEqual(framesOf(events[0]), [['f', FILE, 3, 4]]);
+  });
+
+  it('gives anonymous functions no name', () => {
+    const { events, fail } = observe();
+    fail(errorWith(`Error: secret\n    at async ${FILE}:1:2`));
+
+    assert.deepEqual(framesOf(events[0]), [['?', FILE, 1, 2]]);
+  });
+
+  for (const line of [
+    `at f (https://a.test/b.js?u=${FILE}:1:2)`,
+    `at https://a.test/b.js?u=${FILE}:1:2`,
+    `f@https://a.test/b.js?u=${FILE}:1:2`,
+    `https://a.test/@${FILE}:1:2`,
+    `at f (${ORIGIN}/courses/secret:1:2)`,
+    `at eval (eval at f (${FILE}:1:2), <anonymous>:1:1)`,
+  ])
+    it(`ignores ${line}`, () => {
+      const { events, fail } = observe();
+      fail(errorWith(line));
+
+      assert.deepEqual(events, []);
+    });
+
+  it('sends a repeated error once, also within one function', () => {
+    const { events, fail } = observe();
+    for (const column of [1, 1, 2, 1])
+      fail(errorWith(`Error: secret\n    at f (${FILE}:1:${String(column)})`));
+
+    assert.equal(events.length, 2);
+  });
+
+  it('sends ten different errors per page load, until stopped', () => {
+    const { events, fail, listeners, stop } = observe();
+    for (let index = 0; index < 20; index += 1)
+      fail(errorWith(`Error: secret\n    at f (${FILE}:${String(index)}:2)`));
 
     assert.equal(events.length, 10);
 
@@ -226,6 +290,24 @@ describe('exceptionDimensions', () => {
       ],
     });
   });
+
+  for (const filename of [
+    `https://a.test/b.js?u=${FILE}`,
+    `blob:${FILE}`,
+    `${ORIGIN}/courses/secret`,
+    `${ORIGIN}/secret.js`,
+    `${ORIGIN}/assets/data.json`,
+  ])
+    it(`drops an exception located in ${filename}`, () => {
+      assert.equal(
+        exceptionDimensions(
+          exception({ colno: 1, filename, lineno: 1 }),
+          'app',
+          ORIGIN,
+        ),
+        null,
+      );
+    });
 
   it('drops events without a usable exception', () => {
     const foreign = { colno: 1, filename: 'https://a.test/b.js', lineno: 1 };

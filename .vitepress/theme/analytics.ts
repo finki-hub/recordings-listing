@@ -358,7 +358,7 @@ export const resolveBuildRevision = (
 export const attachPageAnalytics = (capture: CaptureEvent): (() => void) => {
   const stopErrors = observeErrors((_event, properties) => {
     capture('$exception', properties);
-  }, SERVICE);
+  });
   const click = (event: MouseEvent) => {
     // Primary clicks, and middle clicks that open a new tab.
     if (event.button !== (event.type === 'auxclick' ? 1 : 0)) return;

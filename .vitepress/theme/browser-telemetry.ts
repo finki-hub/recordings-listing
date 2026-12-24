@@ -7,7 +7,12 @@ const ERROR_TYPE = /^[$A-Z_a-z][\w$]{0,63}$/u;
 const FUNCTION_NAME = /^[$A-Z_a-z][\w$.]{0,127}$/u;
 const FUNCTION_PREFIX = /^(?:async |new )+/u;
 const LOCATION =
-  /(?<url>https?:\/\/[^\s()]+):(?<line>\d{1,7}):(?<column>\d{1,7})\)?$/u;
+  /^(?<url>https?:\/\/[^\s()]+):(?<line>\d{1,7}):(?<column>\d{1,7})$/u;
+const WEB_URL = /^https?:\/\//u;
+// Where the build puts this site's scripts.
+const SCRIPT_PATH = /^\/assets\/.+\.js$/u;
+// The `TypeError: ` that V8 writes before the message.
+const HEADER_NAME = /^[$A-Z_a-z][\w$]*: /u;
 // `index-B1c2D3e4.js` (Vite) or `theme.B1c2D3e4.js` (VitePress).
 const BUILD_HASH = /[.-][\w-]{8}(?=\.(?:lean\.)?js$)/u;
 const RESIZE_OBSERVER = 'ResizeObserver loop';
@@ -41,12 +46,16 @@ const isPosition = (value: unknown): value is number =>
 const pageOrigin = (): string =>
   typeof location === 'undefined' ? '' : location.origin;
 
-// Origin and path of a script of this site; undefined for anything else.
+// Origin and path of a built script of this site; undefined for anything else.
 const ownFile = (value: unknown, origin: string): string | undefined => {
   if (typeof value !== 'string') return undefined;
   try {
     const url = new URL(value);
-    return url.origin === origin ? url.origin + url.pathname : undefined;
+    return WEB_URL.test(value) &&
+      url.origin === origin &&
+      SCRIPT_PATH.test(url.pathname)
+      ? url.origin + url.pathname
+      : undefined;
   } catch {
     return undefined;
   }
@@ -74,22 +83,44 @@ const safeFrames = (frames: unknown[], origin: string): Frame[] =>
     .filter((frame) => frame !== undefined)
     .slice(-MAX_FRAMES);
 
-// `at name (url:1:2)` or `at url:1:2` (V8), `name@url:1:2` (Firefox, Safari).
+// The function name and location of `at name (url:1:2)` or `at url:1:2` (V8),
+// `name@url:1:2` or `url:1:2` (Firefox, Safari).
+const splitLine = (line: string): [string, string] => {
+  if (line.startsWith('at ')) {
+    const call = line.slice(3).replace(FUNCTION_PREFIX, '');
+    const open = call.lastIndexOf(' (');
+    return open !== -1 && call.endsWith(')')
+      ? [call.slice(0, open), call.slice(open + 2, -1)]
+      : ['', call];
+  }
+  const at = WEB_URL.test(line) ? -1 : line.indexOf('@');
+  return [line.slice(0, Math.max(at, 0)), line.slice(at + 1)];
+};
+
 const parseLine = (value: string): Properties | undefined => {
-  const line = value.trim();
-  const match = LOCATION.exec(line);
-  if (!match?.groups) return undefined;
-  const before = line.slice(0, match.index);
-  let name = '';
-  if (before.startsWith('at ')) name = before.slice(3);
-  else if (before.endsWith('@')) name = before.slice(0, -1);
-  else if (before !== '') return undefined;
-  return {
-    colno: Number(match.groups['column']),
-    filename: match.groups['url'],
-    function: name.replace('(', '').trim().replace(FUNCTION_PREFIX, ''),
-    lineno: Number(match.groups['line']),
-  };
+  const [name, place] = splitLine(value.trim());
+  const groups = LOCATION.exec(place)?.groups;
+  return (
+    groups && {
+      colno: Number(groups['column']),
+      filename: groups['url'],
+      function: name,
+      lineno: Number(groups['line']),
+    }
+  );
+};
+
+// V8 starts a stack with the message, which could look like a frame. Only an
+// exact header is cut; other browsers write none.
+const withoutHeader = (stack: string, message: unknown): string => {
+  if (typeof message !== 'string' || message === '') return stack;
+  const name = HEADER_NAME.exec(stack)?.[0] ?? '';
+  for (const header of [name + message, message]) {
+    const rest = stack.slice(header.length);
+    if (stack.startsWith(header) && (rest === '' || rest.startsWith('\n')))
+      return rest;
+  }
+  return stack;
 };
 
 const errorType = (name: unknown): string =>
@@ -107,9 +138,11 @@ const describeError = (error: Error, origin: string): Exception | undefined => {
   const { message, name, stack } = error;
   const type = errorType(name);
   if (typeof stack !== 'string' || stack === '') return exceptionOf(type);
-  const lines = stack.replace(message, () => '').split('\n');
+  const calls: unknown[] = [];
   // PostHog lists the oldest call first; a stack starts at the newest one.
-  const frames = safeFrames(lines.map(parseLine).toReversed(), origin);
+  for (const line of withoutHeader(stack, message).split('\n'))
+    calls.unshift(parseLine(line));
+  const frames = safeFrames(calls, origin);
   return frames.length > 0 ? exceptionOf(type, frames) : undefined;
 };
 
@@ -123,6 +156,14 @@ const fingerprintOf = (service: string, exception: Exception): string => {
     file.replace(BUILD_HASH, ''),
     newest.function,
   ].join(':');
+};
+
+// Tells apart the errors of one page load, also within one function.
+const throwSiteOf = ({ stacktrace, type }: Exception): string => {
+  const newest = stacktrace?.frames.at(-1);
+  return newest
+    ? [type, newest.filename, newest.lineno, newest.colno].join(':')
+    : type;
 };
 
 // Rebuilds the exception from known fields; null drops the event.
@@ -162,10 +203,9 @@ const fromErrorEvent = (
     : exceptionOf('Error');
 };
 
-// Reports uncaught errors: one per fingerprint and at most ten per page load.
+// Reports uncaught errors: one per throw site and at most ten per page load.
 export const observeErrors = (
   capture: (event: string, properties: Properties) => void,
-  service: string,
   { origin = pageOrigin(), source = globalThis }: ObserveOptions = {},
 ): (() => void) => {
   const seen = new Set<string>();
@@ -174,9 +214,9 @@ export const observeErrors = (
     try {
       const exception = describe();
       if (!exception || seen.size >= MAX_EXCEPTIONS) return;
-      const fingerprint = fingerprintOf(service, exception);
-      if (seen.has(fingerprint)) return;
-      seen.add(fingerprint);
+      const throwSite = throwSiteOf(exception);
+      if (seen.has(throwSite)) return;
+      seen.add(throwSite);
       capture('$exception', { $exception_list: [exception] });
     } catch {
       // Reporting an error must never raise another one.
