@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   BookOpen,
+  CalendarClock,
   CalendarDays,
   CreditCard,
   GraduationCap,
@@ -19,6 +20,11 @@ const GITHUB_URL = 'https://github.com/finki-hub';
 const platforms = [
   { href: 'https://chat.finki-hub.com', icon: MessagesSquare, id: 'chat' },
   { href: 'https://courses.finki-hub.com', icon: BookOpen, id: 'courses' },
+  {
+    href: 'https://dalieispitna.finki-hub.com',
+    icon: CalendarClock,
+    id: 'exams',
+  },
   { href: 'https://payments.finki-hub.com', icon: CreditCard, id: 'payments' },
   { href: 'https://shell.finki-hub.com', icon: Terminal, id: 'shell' },
   { href: 'https://theses.finki-hub.com', icon: GraduationCap, id: 'theses' },

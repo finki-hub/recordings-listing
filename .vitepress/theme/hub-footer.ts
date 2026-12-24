@@ -7,6 +7,7 @@ export const hubFooter = {
     platforms: {
       chat: 'Chat',
       courses: 'Courses',
+      exams: 'Exams',
       payments: 'Payments',
       shell: 'Shell',
       theses: 'Theses',
@@ -21,6 +22,7 @@ export const hubFooter = {
     platforms: {
       chat: 'Чат',
       courses: 'Предмети',
+      exams: 'Испити',
       payments: 'Уплатници',
       shell: 'Школка',
       theses: 'Трудови',
@@ -35,6 +37,7 @@ export const hubFooter = {
     platforms: {
       chat: 'Biseda',
       courses: 'Lëndët',
+      exams: 'Provimet',
       payments: 'Pagesat',
       shell: 'Terminali',
       theses: 'Punime diplome',
@@ -49,6 +52,7 @@ export const hubFooter = {
     platforms: {
       chat: 'Sohbet',
       courses: 'Dersler',
+      exams: 'Sınavlar',
       payments: 'Ödemeler',
       shell: 'Terminal',
       theses: 'Tezler',
