@@ -10,6 +10,7 @@ import {
   math,
   oop,
   openSearch,
+  originalStar,
   readyResults,
 } from './helpers.ts';
 
@@ -203,12 +204,15 @@ test('real modal emits private-safe installed SDK wire with settled keyboard-cli
     expect(Number.isSafeInteger(event.properties.result_count)).toBe(true);
     expect(event.properties.result_count).toBeGreaterThanOrEqual(0);
     const allowed = new Set([
+      '$browser',
       '$current_url',
       '$device_id',
+      '$device_type',
       '$geoip_disable',
       '$host',
       '$lib',
       '$lib_version',
+      '$os',
       '$pathname',
       '$process_person_profile',
       '$session_id',
@@ -247,4 +251,58 @@ test('real modal emits private-safe installed SDK wire with settled keyboard-cli
   // Memory persistence: the SDK leaves no cookie or web storage behind.
   expect(await persistedNames(context, page)).toEqual([]);
   expect(errors).toEqual([]);
+});
+
+test('errors, favorites and Learnify clicks reach the wire without content', async ({
+  context,
+  page,
+}) => {
+  const events: WireEvent[] = [];
+  const wires: string[] = [];
+  await context.addInitScript(() => {
+    Object.defineProperties(navigator, {
+      userAgentData: { get: () => null },
+      webdriver: { get: () => false },
+    });
+  });
+  await isolateNetwork(context, { events, transports: [], wires });
+  await page.goto(oop);
+  await originalStar(page, oop).click();
+  // sourceURL makes the inline script look like one of the site's own chunks.
+  const script = 'http://127.0.0.1:4187/assets/failing.B1c2D3e4.js';
+  await page.addScriptTag({
+    content: `setTimeout(function failingTask() { throw new RangeError('private-message'); }, 0);
+//# sourceURL=${script}`,
+  });
+  await page.locator('a[data-learnify-callout]').click({ button: 'middle' });
+
+  const sent = (name: string) =>
+    events.find(({ event }) => event === name)?.properties;
+  await expect
+    .poll(
+      () => ['favorite_toggled', 'learnify_clicked', '$exception'].filter(sent),
+      { timeout: 15_000 },
+    )
+    .toEqual(['favorite_toggled', 'learnify_clicked', '$exception']);
+  expect(sent('favorite_toggled')?.['favorited']).toBe(true);
+  expect(sent('$exception')).toMatchObject({
+    $exception_fingerprint:
+      'recordings-listing:RangeError:failing.js:failingTask',
+    $exception_list: [
+      {
+        stacktrace: {
+          frames: [
+            {
+              filename: script,
+              function: 'failingTask',
+            },
+          ],
+        },
+        type: 'RangeError',
+        value: 'Redacted',
+      },
+    ],
+  });
+  expect(sent('$pageview')?.['referrer_kind']).toBe('direct');
+  expect(wires.join('\n')).not.toContain('private-message');
 });

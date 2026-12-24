@@ -1,5 +1,11 @@
 import type { CaptureResult, PostHogConfig } from 'posthog-js';
 
+import {
+  exceptionDimensions,
+  observeErrors,
+  pageviewReferrerKind,
+} from './browser-telemetry.ts';
+
 const uuidPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const buildRevisionPattern = /^[0-9a-f]{40}$/u;
@@ -7,16 +13,28 @@ const versionPattern = /^\d+\.\d+\.\d+$/u;
 
 const UUID = uuidPattern;
 const WEB_VITALS = ['CLS', 'FCP', 'INP', 'LCP'];
+const SERVICE = 'recordings-listing';
+const MAX_STRING_LENGTH = 64;
+const SDK_STRINGS = ['$browser', '$device_type', '$os'];
 const EVENTS = new Set([
+  '$exception',
   '$pageview',
   '$web_vitals',
   'catalog_search',
+  'favorite_toggled',
+  'learnify_clicked',
   'result_clicked',
   'search_results_updated',
   'search_zero_results',
 ]);
 const revision =
   typeof __APP_REVISION__ === 'undefined' ? undefined : __APP_REVISION__;
+
+export type CaptureEvent = (
+  event: EventName,
+  properties: EventProperties,
+  timestamp?: Date,
+) => void;
 
 export type CaptureSearchEvent = (
   event: SearchEventName,
@@ -47,10 +65,17 @@ type AnalyticsInput = {
 type AnalyticsSdk = {
   capture: (
     event: string,
-    properties: SearchProperties,
+    properties: EventProperties,
     options?: { timestamp?: Date },
   ) => unknown;
   init: (key: string, config: Partial<PostHogConfig>) => unknown;
+};
+
+type EventName =
+  '$exception' | 'favorite_toggled' | 'learnify_clicked' | SearchEventName;
+type EventProperties = SearchProperties & {
+  $exception_list?: unknown;
+  favorited?: boolean;
 };
 const copyIdentifiers = (
   input: Record<string, unknown>,
@@ -118,6 +143,21 @@ const pageProperties = (url: unknown): null | Record<string, string> => {
   }
 };
 
+const copyDevice = (
+  input: Record<string, unknown>,
+  properties: Record<string, unknown>,
+) => {
+  for (const field of SDK_STRINGS) {
+    const value = input[field];
+    if (
+      typeof value === 'string' &&
+      value.length > 0 &&
+      value.length <= MAX_STRING_LENGTH
+    )
+      properties[field] = value;
+  }
+};
+
 // Fields specific to each allowed event; false drops an event that lacks them.
 const copyEventFields = (
   event: string,
@@ -128,7 +168,23 @@ const copyEventFields = (
     const page = pageProperties(input['$current_url']);
     if (page === null) return false;
     Object.assign(properties, page);
-    return event === '$pageview' || copyWebVitals(input, properties);
+    if (event === '$web_vitals') return copyWebVitals(input, properties);
+    properties['referrer_kind'] = pageviewReferrerKind(
+      input['navigation_type'],
+    );
+    return true;
+  }
+  if (event === '$exception') {
+    const exception = exceptionDimensions(input, SERVICE);
+    if (exception === null) return false;
+    Object.assign(properties, exception);
+    return true;
+  }
+  if (event === 'learnify_clicked') return true;
+  if (event === 'favorite_toggled') {
+    if (typeof input['favorited'] !== 'boolean') return false;
+    properties['favorited'] = input['favorited'];
+    return true;
   }
   copyCounts(event, input, properties);
   if (
@@ -139,7 +195,7 @@ const copyEventFields = (
   return true;
 };
 
-const ignoreCapture: CaptureSearchEvent = () => {};
+const ignoreCapture: CaptureEvent = () => {};
 
 // Reconstruct both levels: SDK defaults, persisted properties and caller-supplied
 // nested objects must never become an accidental expansion of this contract.
@@ -160,7 +216,7 @@ export const analyticsConfig = (
       $lib: 'web',
       $process_person_profile: false,
       analytics_schema_version: 3,
-      service: 'recordings-listing',
+      service: SERVICE,
       token: key,
     };
     copyIdentifiers(input, properties);
@@ -169,6 +225,7 @@ export const analyticsConfig = (
       versionPattern.test(input['$lib_version'])
     )
       properties['$lib_version'] = input['$lib_version'];
+    copyDevice(input, properties);
     if (!copyEventFields(event.event, input, properties)) return null;
     if (typeof revision === 'string' && buildRevisionPattern.test(revision))
       properties['app_revision'] = revision;
@@ -222,7 +279,7 @@ export const initAnalytics = (
   sdk: AnalyticsSdk,
   key: string,
   host?: string,
-): CaptureSearchEvent => {
+): CaptureEvent => {
   if (!key) return ignoreCapture;
   try {
     const config = analyticsConfig(key, host);
@@ -256,10 +313,10 @@ export const loadAnalytics = (
   load: () => Promise<AnalyticsSdk>,
   key: string,
   host?: string,
-): CaptureSearchEvent => {
+): CaptureEvent => {
   if (!key) return ignoreCapture;
-  let capture: CaptureSearchEvent | undefined;
-  const queue: Array<[SearchEventName, SearchProperties, Date]> = [];
+  let capture: CaptureEvent | undefined;
+  const queue: Array<[EventName, EventProperties, Date]> = [];
   const start = async () => {
     try {
       capture = initAnalytics(await load(), key, host);
@@ -294,4 +351,28 @@ export const resolveBuildRevision = (
   return typeof value === 'string' && buildRevisionPattern.test(value)
     ? value
     : undefined;
+};
+
+// Reports errors and Learnify callout clicks; favorites are captured where
+// they are toggled.
+export const attachPageAnalytics = (capture: CaptureEvent): (() => void) => {
+  const stopErrors = observeErrors((_event, properties) => {
+    capture('$exception', properties);
+  }, SERVICE);
+  const click = (event: MouseEvent) => {
+    // Primary clicks, and middle clicks that open a new tab.
+    if (event.button !== (event.type === 'auxclick' ? 1 : 0)) return;
+    if (
+      event.target instanceof Element &&
+      event.target.closest('a[data-learnify-callout]')
+    )
+      capture('learnify_clicked', {});
+  };
+  document.addEventListener('click', click);
+  document.addEventListener('auxclick', click);
+  return () => {
+    stopErrors();
+    document.removeEventListener('click', click);
+    document.removeEventListener('auxclick', click);
+  };
 };
