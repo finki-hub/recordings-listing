@@ -361,3 +361,46 @@ describe('pageviewReferrerKind', () => {
     assert.equal(pageviewReferrerKind(undefined), 'direct');
   });
 });
+
+describe('native V8 stacks', () => {
+  it('never reads a message as a frame', () => {
+    const { events, fail } = observe();
+    const message = `x\n    at secret (${FILE}:1:1)`;
+    const CustomError = class extends Error {};
+    Object.defineProperty(CustomError.prototype, 'name', {
+      value: 'Custom Error',
+    });
+    const named = new CustomError(message);
+    const changed = new Error(message);
+    // V8 writes the header when the error is made.
+    assert.ok(changed.stack?.includes('at secret'));
+    changed.message = 'changed';
+    fail(named);
+    fail(changed);
+
+    assert.deepEqual(events, []);
+  });
+
+  it('uses the event location for an error without a usable stack', () => {
+    const { events, fail } = observe();
+    const place = { colno: 3, filename: FILE };
+    fail(errorWith(''), { ...place, lineno: 1 });
+    fail(errorWith(''), { ...place, lineno: 2 });
+    fail('thrown text', { ...place, lineno: 3 });
+    fail(errorWith(''), {
+      ...place,
+      filename: 'https://cdn.example/assets/app.js',
+      lineno: 4,
+    });
+
+    assert.equal(events.length, 3);
+  });
+
+  it('ignores a page URL inside a foreign location', () => {
+    const { events, fail } = observe();
+    fail(errorWith(`blob:https://x.example/a@${FILE}:1:2`));
+    fail(errorWith(`moz-extension://a/b.js?u=@${FILE}:1:2`));
+
+    assert.deepEqual(events, []);
+  });
+});

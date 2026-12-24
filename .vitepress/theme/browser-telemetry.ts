@@ -11,8 +11,7 @@ const LOCATION =
 const WEB_URL = /^https?:\/\//u;
 // Where the build puts this site's scripts.
 const SCRIPT_PATH = /^\/assets\/.+\.js$/u;
-// The `TypeError: ` that V8 writes before the message.
-const HEADER_NAME = /^[$A-Z_a-z][\w$]*: /u;
+const V8_FRAME = /^\s+at /u;
 // `index-B1c2D3e4.js` (Vite) or `theme.B1c2D3e4.js` (VitePress).
 const BUILD_HASH = /[.-][\w-]{8}(?=\.(?:lean\.)?js$)/u;
 const RESIZE_OBSERVER = 'ResizeObserver loop';
@@ -93,8 +92,11 @@ const splitLine = (line: string): [string, string] => {
       ? [call.slice(0, open), call.slice(open + 2, -1)]
       : ['', call];
   }
-  const at = WEB_URL.test(line) ? -1 : line.indexOf('@');
-  return [line.slice(0, Math.max(at, 0)), line.slice(at + 1)];
+  // A colon before the `@` means that it belongs to a URL.
+  const at = line.indexOf('@');
+  return at === -1 || line.slice(0, at).includes(':')
+    ? ['', line]
+    : [line.slice(0, at), line.slice(at + 1)];
 };
 
 const parseLine = (value: string): Properties | undefined => {
@@ -110,17 +112,26 @@ const parseLine = (value: string): Properties | undefined => {
   );
 };
 
-// V8 starts a stack with the message, which could look like a frame. Only an
-// exact header is cut; other browsers write none.
-const withoutHeader = (stack: string, message: unknown): string => {
-  if (typeof message !== 'string' || message === '') return stack;
-  const name = HEADER_NAME.exec(stack)?.[0] ?? '';
-  for (const header of [name + message, message]) {
-    const rest = stack.slice(header.length);
-    if (stack.startsWith(header) && (rest === '' || rest.startsWith('\n')))
-      return rest;
-  }
-  return stack;
+// The frame lines of a stack. V8 starts one with `Name: message`, which must
+// never be read as frames, so a V8 stack is only used below a header that holds
+// exactly this message. Firefox and Safari write no header.
+const frameLines = (stack: string, message: unknown): string[] => {
+  const lines = stack.split('\n');
+  const [first = ''] = lines;
+  if (!first.includes(': ') && lines.every((line) => !V8_FRAME.test(line)))
+    return lines;
+  if (typeof message !== 'string') return [];
+  const height = message.split('\n').length;
+  const header = lines.slice(0, height).join('\n');
+  const name = header.slice(0, header.length - message.length);
+  const isExact =
+    message === ''
+      ? !header.includes(': ') && !V8_FRAME.test(header)
+      : header.endsWith(message) &&
+        (name === '' || name.indexOf(': ') === name.length - 2);
+  return isExact
+    ? lines.slice(height).filter((line) => V8_FRAME.test(line))
+    : [];
 };
 
 const errorType = (name: unknown): string =>
@@ -140,8 +151,7 @@ const describeError = (error: Error, origin: string): Exception | undefined => {
   if (typeof stack !== 'string' || stack === '') return exceptionOf(type);
   const calls: unknown[] = [];
   // PostHog lists the oldest call first; a stack starts at the newest one.
-  for (const line of withoutHeader(stack, message).split('\n'))
-    calls.unshift(parseLine(line));
+  for (const line of frameLines(stack, message)) calls.unshift(parseLine(line));
   const frames = safeFrames(calls, origin);
   return frames.length > 0 ? exceptionOf(type, frames) : undefined;
 };
@@ -196,11 +206,16 @@ const fromErrorEvent = (
 ): Exception | undefined => {
   if (event.message.includes(RESIZE_OBSERVER)) return undefined;
   const error: unknown = event.error;
-  if (error instanceof Error) return describeError(error, origin);
-  // A thrown non-error has no stack; cross-origin errors name no own file.
-  return ownFile(event.filename, origin) === undefined
-    ? undefined
-    : exceptionOf('Error');
+  const described =
+    error instanceof Error ? describeError(error, origin) : undefined;
+  if (described?.stacktrace) return described;
+  // Without a usable stack, the browser still says where it was thrown, except
+  // for a cross-origin error.
+  const { colno, filename, lineno } = event;
+  const frame = safeFrame({ colno, filename, lineno }, origin);
+  if (!frame) return filename === '' ? described : undefined;
+  const type = error instanceof Error ? errorType(error.name) : 'Error';
+  return exceptionOf(type, [frame]);
 };
 
 // Reports uncaught errors: one per throw site and at most ten per page load.
