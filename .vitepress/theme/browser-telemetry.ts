@@ -12,6 +12,7 @@ const WEB_URL = /^https?:\/\//u;
 // Where the build puts this site's scripts.
 const SCRIPT_PATH = /^\/assets\/.+\.js$/u;
 const V8_FRAME = /^\s+at /u;
+const HEADER_NAME = /^[^:]+: $/u;
 // `index-B1c2D3e4.js` (Vite) or `theme.B1c2D3e4.js` (VitePress).
 const BUILD_HASH = /[.-][\w-]{8}(?=\.(?:lean\.)?js$)/u;
 const RESIZE_OBSERVER = 'ResizeObserver loop';
@@ -127,8 +128,7 @@ const frameLines = (stack: string, message: unknown): string[] => {
   const isExact =
     message === ''
       ? !header.includes(': ') && !V8_FRAME.test(header)
-      : header.endsWith(message) &&
-        (name === '' || name.indexOf(': ') === name.length - 2);
+      : header.endsWith(message) && (name === '' || HEADER_NAME.test(name));
   return isExact
     ? lines.slice(height).filter((line) => V8_FRAME.test(line))
     : [];
