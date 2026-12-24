@@ -96,6 +96,14 @@
   }
 }
 
+/* ── Site title — two lines on phones instead of cut off ─ */
+@media (max-width: 639px) {
+  .VPNavBarTitle .title > span {
+    line-height: 1.2;
+    white-space: normal;
+  }
+}
+
 /* ── Smooth scrolling ─────────────────────────────────── */
 html {
   scroll-behavior: smooth;
