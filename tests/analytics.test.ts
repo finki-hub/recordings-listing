@@ -269,9 +269,17 @@ test('build revision accepts only trusted full lowercase build SHAs', async () =
   );
   for (const revision of [undefined, 'invalid', sha]) {
     // Emulate Vite's compile-time literal substitution, before module startup.
-    const compiled = source.replaceAll('__APP_REVISION__', () =>
-      revision === undefined ? 'undefined' : JSON.stringify(revision),
-    );
+    // A data: module cannot resolve relative imports.
+    const compiled = source
+      .replaceAll('__APP_REVISION__', () =>
+        revision === undefined ? 'undefined' : JSON.stringify(revision),
+      )
+      .replace(
+        './browser-telemetry.ts',
+        () =>
+          new URL('../.vitepress/theme/browser-telemetry.ts', import.meta.url)
+            .href,
+      );
     const module = (await import(
       `data:text/javascript;base64,${Buffer.from(stripTypeScriptTypes(compiled)).toString('base64')}`
     )) as { analyticsConfig: typeof analyticsConfig };
@@ -933,6 +941,7 @@ test('pageview allowlist keeps only origin, pathname and standard fields', () =>
       $process_person_profile: false,
       analytics_schema_version: 3,
       distinct_id: attempt,
+      referrer_kind: 'direct',
       search_id: attempt,
       service: 'recordings-listing',
       token: key,

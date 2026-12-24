@@ -20,7 +20,11 @@ const visible = computed(() =>
     <div class="custom-block tip">
       <p class="custom-block-title">{{ t.learnify.title }}</p>
       <p>
-        {{ t.learnify.before }} <a href="https://learnify.mk">Learnify</a
+        {{ t.learnify.before }}
+        <a
+          data-learnify-callout
+          href="https://learnify.mk"
+          >Learnify</a
         >{{ t.learnify.after }}
       </p>
     </div>

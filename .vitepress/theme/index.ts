@@ -9,7 +9,11 @@ import {
   stripLanguagePrefix,
   translations,
 } from '../i18n.ts';
-import { loadAnalytics } from './analytics.ts';
+import {
+  attachPageAnalytics,
+  type CaptureEvent,
+  loadAnalytics,
+} from './analytics.ts';
 import LearnifyCourseCallout from './components/LearnifyCourseCallout.vue';
 import { useFavorites } from './composables/useFavorites.ts';
 import {
@@ -60,6 +64,7 @@ export default {
       const currentLanguage = () => languageFromPath(router.route.path);
       const currentCopy = () => translations[currentLanguage()];
 
+      let captureEvent: CaptureEvent | undefined;
       if (POSTHOG_KEY) {
         // Load the SDK in its own chunk so it never delays the first render.
         const capture = loadAnalytics(
@@ -74,8 +79,13 @@ export default {
           POSTHOG_KEY,
           POSTHOG_HOST,
         );
+        captureEvent = capture;
         const disposeAnalytics = attachSearchAnalytics(capture);
-        app.onUnmount(disposeAnalytics);
+        const disposePageAnalytics = attachPageAnalytics(capture);
+        app.onUnmount(() => {
+          disposeAnalytics();
+          disposePageAnalytics();
+        });
       }
 
       const createFavoriteStarIcon = () => {
@@ -123,7 +133,9 @@ export default {
         const link = (event.currentTarget as HTMLButtonElement).dataset[
           'favoriteLink'
         ];
-        if (link) toggleFavorite(link);
+        if (!link) return;
+        toggleFavorite(link);
+        captureEvent?.('favorite_toggled', { favorited: isFavorite(link) });
       };
 
       const isEligibleFavoriteLink = (anchor: HTMLAnchorElement) => {
