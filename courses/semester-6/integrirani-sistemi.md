@@ -13,7 +13,7 @@ keywords:
 ### 2022 {#предавања-2022}
 
 1. [Вовед во Интеграција на системи](https://bbb-lb.finki.ukim.mk/playback/presentation/2.3/fd485340e1dd4b7b3587a93d6fc18ca71d382024-1645520581216)
-2. [Еnterprise Data Models](https://bbb-lb.finki.ukim.mk/playback/presentation/2.3/d237cd9a260f19961f02c86dfcdb99d7def80b36-1646124577226)
+2. [Enterprise Data Models](https://bbb-lb.finki.ukim.mk/playback/presentation/2.3/d237cd9a260f19961f02c86dfcdb99d7def80b36-1646124577226)
 3. [Steps and Types](https://bbb-lb.finki.ukim.mk/playback/presentation/2.3/3dfece62ac2b3282353cf0b3473beb9bd5e09748-1646834238572)
 4. [Data Information Architectures](https://bbb-lb.finki.ukim.mk/playback/presentation/2.3/2093cbdac37300b9d0dccc1657637069d0688bd3-1647333341896)
 5. [Intro to Data Warehouses](https://bbb-lb.finki.ukim.mk/playback/presentation/2.3/902fe090bb826edf53c4cde0a433ec1097ef0f46-1647938974942)
