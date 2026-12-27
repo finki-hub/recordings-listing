@@ -17,7 +17,7 @@ keywords:
 1. [Вовед во XML](https://bbb-lb.finki.ukim.mk/playback/presentation/2.3/ea097b1a711c253bcdce852d05efa4d516355ff9-1645549218379)
 2. [Шеми на податоци - DTD](https://bbb-lb.finki.ukim.mk/playback/presentation/2.3/f482346f1df15c76f744aee06e5a2b78c97f323b-1614610242381?meetingId=f482346f1df15c76f744aee06e5a2b78c97f323b-1614610242381)
 3. [XMLSchema](https://www.youtube.com/watch?v=pl47RJJKVm8&feature=youtu.be)
-4. [Репрезентација на EР дијаграми со XMLSchema](https://www.youtube.com/watch?v=R5gy15kuUsE&feature=youtu.be)
+4. [Репрезентација на ER дијаграми со XMLSchema](https://www.youtube.com/watch?v=R5gy15kuUsE&feature=youtu.be)
 5. [XPath (дел 1)](https://www.youtube.com/watch?v=8hO5tnjVyPU&feature=youtu.be)
 6. [XPath (дел 2)](https://www.youtube.com/watch?v=u9oLYaBUGhA&feature=youtu.be)
 7. [XQuery (дел 1) XQuery вовед FLWOR изрази](https://www.youtube.com/watch?v=Qid8X2d0xIQ&feature=youtu.be)

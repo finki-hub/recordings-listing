@@ -109,7 +109,7 @@ export const sq = {
     lightModeSwitchTitle: 'Tema e çelët',
     navMenuLabel: 'Lundrimi kryesor',
     notFoundLinkLabel: 'Kthehu në faqen kryesore',
-    notFoundLinkText: 'Kthehu në krye',
+    notFoundLinkText: 'Kthehu te faqja kryesore',
     notFoundQuote: 'Kontrollo adresën ose kthehu në faqen kryesore.',
     notFoundTitle: 'FAQJA NUK U GJET',
     outlineLabel: 'Përmbajtja',

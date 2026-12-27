@@ -2,16 +2,16 @@ import type { Translations } from '../i18n.ts';
 
 export const en = {
   brand: 'FINKI Hub',
-  coursePage: 'Lecture and exercise recordings for {course} at FINKI.',
+  coursePage: 'Lecture and exercise recordings for {course} at FCSE.',
   courses: 'Courses',
-  description: 'A collection of course recordings from FINKI',
+  description: 'A collection of course recordings from FCSE',
   favorites: {
     add: 'Add to favorites',
     remove: 'Remove from favorites',
     title: 'Favorites',
   },
   footer:
-    'This is an unofficial site. Recording links are public; we neither own nor host the recordings. All copyright belongs to FINKI.',
+    'This is an unofficial site. Recording links are public; we neither own nor host the recordings. All copyright belongs to FCSE.',
   home: {
     browse: 'Browse all courses',
     contribute: 'How to contribute',
@@ -36,7 +36,7 @@ export const en = {
     contributePage: 'Add a new `.md` page in `courses/` for a new course',
     contributeStyle: 'Follow the style and format of the existing pages',
     description:
-      'This is an unofficial collection of links to lecture recordings, exercises and additional materials for FINKI courses. It helps students find and follow recordings in one place.',
+      'This is an unofficial collection of links to lecture recordings, exercises and additional materials for FCSE courses. It helps students find and follow recordings in one place.',
     educational: 'Content is shared solely for educational purposes',
     findFormats: 'Information about the format (lectures, labs, consultations)',
     findHeading: 'What you will find here',
@@ -54,8 +54,7 @@ export const en = {
     startBody:
       'Choose a course from the sidebar to open its page with all recordings and useful links.',
     startTitle: 'Getting started',
-    unofficial:
-      'This is an unofficial project and is not affiliated with FINKI',
+    unofficial: 'This is an unofficial project and is not affiliated with FCSE',
   },
   language: 'Language',
   learnify: {
